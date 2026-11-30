@@ -33,11 +33,9 @@ mcp = []
 
 [dependencies]
 gpui-table = { path = "$repo_root/crates/gpui-table", default-features = $defaults, features = [$feature_list] }
-gpui-kit = "=0.11.0"
-spacetimedb-lib = { version = "2.14.0", optional = true }
 EOF
-    # Each temporary workspace is a Cargo root, so dependency source patches
-    # must accompany the lockfile rather than being inherited from the facade.
+    # Each temporary workspace is a Cargo root. Use the same dependency
+    # versions and source patches as the workspace that provided the lockfile.
     python3 - "$repo_root/Cargo.toml" >> "$consumer_dir/Cargo.toml" <<'PYTHON'
 import json
 import sys
@@ -46,6 +44,10 @@ from pathlib import Path
 
 manifest = Path(sys.argv[1])
 workspace = tomllib.loads(manifest.read_text())
+workspace_dependencies = workspace["workspace"]["dependencies"]
+print(f'gpui-kit = {json.dumps(workspace_dependencies["gpui-kit"])}')
+spacetimedb_version = json.dumps(workspace_dependencies["spacetimedb-lib"])
+print(f'spacetimedb-lib = {{ version = {spacetimedb_version}, optional = true }}')
 for source, dependencies in workspace.get("patch", {}).items():
     print(f"\n[patch.{json.dumps(source)}]")
     for package, specification in dependencies.items():
