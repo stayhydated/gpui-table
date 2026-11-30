@@ -6,9 +6,9 @@ Use only the section needed for the current application task.
 
 ```toml
 [dependencies]
-gpui-kit = "0.11"
-gpui-table = { version = "0.10", features = ["rust_decimal"] }
-gpui-table-component = "0.10"
+gpui-kit = "0.12"
+gpui-table = { version = "0.11", features = ["rust_decimal"] }
+gpui-table-component = "0.11"
 ```
 
 Keep `gpui-kit` as a direct dependency. This recipe is for a Kit 0.11 app;
