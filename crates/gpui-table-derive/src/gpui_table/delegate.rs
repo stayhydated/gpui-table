@@ -148,48 +148,8 @@ pub(super) fn generate_delegate(
             filter_cache_dirty: std::cell::Cell::new(true),
         }
     };
-    let filter_delegate_methods = if has_filters {
+    let filter_setters = has_filters.then(|| {
         quote! {
-            fn ensure_filter_cache(&self) {
-                use gpui_table::core::filter::{FilterValuesExt as _, Matchable as _};
-
-                if !self.filter_cache_dirty.get() && self.filter_cache_rows_len.get() == self.rows.len() {
-                    return;
-                }
-
-                let active_filters = self.active_filters.borrow().clone();
-                let row_scope = self.row_scope.borrow();
-                let mut indices = self.filtered_row_indices.borrow_mut();
-                indices.clear();
-
-                match active_filters {
-                    Some(filters) if filters.has_active_filters() => {
-                        indices.extend(self.rows.iter().enumerate().filter_map(|(row_ix, row)| {
-                            let in_scope = row_scope.as_ref().map_or(true, |scope| scope(row));
-                            (in_scope && row.matches_filters(&filters)).then_some(row_ix)
-                        }));
-                    }
-                    _ => {
-                        indices.extend(self.rows.iter().enumerate().filter_map(|(row_ix, row)| {
-                            row_scope.as_ref().map_or(true, |scope| scope(row)).then_some(row_ix)
-                        }));
-                    }
-                }
-
-                *self.sort_error.borrow_mut() = self.resolved_sort_columns.sort_indices(&self.ordering, &self.rows, &mut indices).err();
-                self.filter_cache_rows_len.set(self.rows.len());
-                self.filter_cache_dirty.set(false);
-            }
-
-            fn map_row_index(&self, row_ix: usize) -> usize {
-                self.ensure_filter_cache();
-                self.filtered_row_indices
-                    .borrow()
-                    .get(row_ix)
-                    .copied()
-                    .expect("invalid filtered row index")
-            }
-
             /// Replaces the generated filter values used to select visible rows.
             pub fn set_filter_values(&mut self, filters: #filter_values_name) {
                 *self.active_filters.get_mut() = Some(filters);
@@ -201,101 +161,92 @@ pub(super) fn generate_delegate(
                 *self.active_filters.get_mut() = None;
                 self.filter_cache_dirty.set(true);
             }
-
-            /// Restricts visible rows to those accepted by `scope`.
-            ///
-            /// The scope is applied together with any active generated filter values.
-            pub fn set_row_scope(&mut self, scope: impl Fn(&#struct_name) -> bool + 'static) {
-                *self.row_scope.get_mut() = Some(std::rc::Rc::new(scope));
-                self.filter_cache_dirty.set(true);
-            }
-
-            /// Clears the row scope so every row is eligible for display.
-            pub fn clear_row_scope(&mut self) {
-                *self.row_scope.get_mut() = None;
-                self.filter_cache_dirty.set(true);
-            }
-
-            /// Returns whether a row scope is active.
-            pub fn has_row_scope(&self) -> bool {
-                self.row_scope.borrow().is_some()
-            }
-
-            /// Returns source-row indices for the rows currently visible through the delegate.
-            pub fn visible_row_indices(&self) -> Vec<usize> {
-                self.ensure_filter_cache();
-                self.filtered_row_indices.borrow().clone()
-            }
-
-            /// Invalidates and immediately rebuilds the visible-row cache.
-            ///
-            /// Call this after mutating row values in place when filters or the row scope
-            /// may produce different results without changing the row count.
-            pub fn refresh_filtered_rows(&self) {
-                self.filter_cache_dirty.set(true);
-                self.ensure_filter_cache();
-            }
         }
-    } else {
+    });
+    let active_filters = has_filters.then(|| {
         quote! {
-            fn ensure_filter_cache(&self) {
-                if !self.filter_cache_dirty.get() && self.filter_cache_rows_len.get() == self.rows.len() {
-                    return;
-                }
+            use gpui_table::core::filter::{FilterValuesExt as _, Matchable as _};
+            let filters = self.active_filters.borrow();
+            let active = filters.as_ref().filter(|filters| filters.has_active_filters());
+        }
+    });
+    let filter_match = has_filters.then(|| {
+        quote! {
+            && active.is_none_or(|filters| row.matches_filters(filters))
+        }
+    });
+    let filter_delegate_methods = quote! {
+        fn collect_filtered_indices(&self, indices: &mut Vec<usize>) {
+            #active_filters
+            let row_scope = self.row_scope.borrow();
+            indices.clear();
+            indices.extend(self.rows.iter().enumerate().filter_map(|(row_ix, row)| {
+                (row_scope.as_ref().is_none_or(|scope| scope(row)) #filter_match).then_some(row_ix)
+            }));
+        }
 
-                let row_scope = self.row_scope.borrow();
-                let mut indices = self.filtered_row_indices.borrow_mut();
-                indices.clear();
-
-                indices.extend(self.rows.iter().enumerate().filter_map(|(row_ix, row)| {
-                    row_scope.as_ref().map_or(true, |scope| scope(row)).then_some(row_ix)
-                }));
-
-                *self.sort_error.borrow_mut() = self.resolved_sort_columns.sort_indices(&self.ordering, &self.rows, &mut indices).err();
-                self.filter_cache_rows_len.set(self.rows.len());
-                self.filter_cache_dirty.set(false);
+        fn ensure_filter_cache(&self) {
+            if !self.filter_cache_dirty.get() && self.filter_cache_rows_len.get() == self.rows.len() {
+                return;
             }
 
-            fn map_row_index(&self, row_ix: usize) -> usize {
-                self.ensure_filter_cache();
-                self.filtered_row_indices
-                    .borrow()
-                    .get(row_ix)
-                    .copied()
-                    .expect("invalid filtered row index")
-            }
+            let mut indices = self.filtered_row_indices.borrow_mut();
+            self.collect_filtered_indices(&mut indices);
+            *self.sort_error.borrow_mut() = self.resolved_sort_columns.sort_indices(&self.ordering, &self.rows, &mut indices).err();
+            self.filter_cache_rows_len.set(self.rows.len());
+            self.filter_cache_dirty.set(false);
+        }
 
-            /// Restricts visible rows to those accepted by `scope`.
-            pub fn set_row_scope(&mut self, scope: impl Fn(&#struct_name) -> bool + 'static) {
-                *self.row_scope.get_mut() = Some(std::rc::Rc::new(scope));
-                self.filter_cache_dirty.set(true);
-            }
+        fn install_sorted_indices(&mut self, indices: Vec<usize>) {
+            *self.filtered_row_indices.get_mut() = indices;
+            *self.sort_error.get_mut() = None;
+            self.filter_cache_rows_len.set(self.rows.len());
+            self.filter_cache_dirty.set(false);
+        }
 
-            /// Clears the row scope so every row is eligible for display.
-            pub fn clear_row_scope(&mut self) {
-                *self.row_scope.get_mut() = None;
-                self.filter_cache_dirty.set(true);
-            }
+        fn map_row_index(&self, row_ix: usize) -> usize {
+            self.ensure_filter_cache();
+            self.filtered_row_indices
+                .borrow()
+                .get(row_ix)
+                .copied()
+                .expect("invalid filtered row index")
+        }
 
-            /// Returns whether a row scope is active.
-            pub fn has_row_scope(&self) -> bool {
-                self.row_scope.borrow().is_some()
-            }
+        #filter_setters
 
-            /// Returns source-row indices for the rows currently visible through the delegate.
-            pub fn visible_row_indices(&self) -> Vec<usize> {
-                self.ensure_filter_cache();
-                self.filtered_row_indices.borrow().clone()
-            }
+        /// Restricts visible rows to those accepted by `scope`.
+        ///
+        /// The scope is applied together with any active generated filter values.
+        pub fn set_row_scope(&mut self, scope: impl Fn(&#struct_name) -> bool + 'static) {
+            *self.row_scope.get_mut() = Some(std::rc::Rc::new(scope));
+            self.filter_cache_dirty.set(true);
+        }
 
-            /// Invalidates and immediately rebuilds the visible-row cache.
-            ///
-            /// Call this after mutating row values in place when the row scope may produce
-            /// different results without changing the row count.
-            pub fn refresh_filtered_rows(&self) {
-                self.filter_cache_dirty.set(true);
-                self.ensure_filter_cache();
-            }
+        /// Clears the row scope so every row is eligible for display.
+        pub fn clear_row_scope(&mut self) {
+            *self.row_scope.get_mut() = None;
+            self.filter_cache_dirty.set(true);
+        }
+
+        /// Returns whether a row scope is active.
+        pub fn has_row_scope(&self) -> bool {
+            self.row_scope.borrow().is_some()
+        }
+
+        /// Returns source-row indices for the rows currently visible through the delegate.
+        pub fn visible_row_indices(&self) -> Vec<usize> {
+            self.ensure_filter_cache();
+            self.filtered_row_indices.borrow().clone()
+        }
+
+        /// Invalidates and immediately rebuilds the visible-row cache.
+        ///
+        /// Call this after mutating row values in place when filters or the row scope
+        /// may produce different results without changing the row count.
+        pub fn refresh_filtered_rows(&self) {
+            self.filter_cache_dirty.set(true);
+            self.ensure_filter_cache();
         }
     };
     let rows_count_impl = quote! {
@@ -372,11 +323,11 @@ pub(super) fn generate_delegate(
                         }
                     }
                 }
-                let mut indices = self.visible_row_indices();
+                let mut indices = Vec::new();
+                self.collect_filtered_indices(&mut indices);
                 self.resolved_sort_columns.sort_indices(&ordering, &self.rows, &mut indices)?;
                 self.ordering = ordering;
-                self.filter_cache_dirty.set(true);
-                self.ensure_filter_cache();
+                self.install_sorted_indices(indices);
                 Ok(())
             }
 
@@ -421,11 +372,11 @@ pub(super) fn generate_delegate(
                         columns.validate(&gpui_table::sort::SortOrder::new(vec![gpui_table::sort::SortClause::new(key, gpui_table::sort::SortDirection::Ascending)])?)?;
                     }
                 }
-                let mut indices = self.visible_row_indices();
+                let mut indices = Vec::new();
+                self.collect_filtered_indices(&mut indices);
                 columns.sort_indices(&self.ordering, &self.rows, &mut indices)?;
                 self.resolved_sort_columns = columns;
-                self.filter_cache_dirty.set(true);
-                self.ensure_filter_cache();
+                self.install_sorted_indices(indices);
                 Ok(())
             }
             /// Current executable source-owned additions to native row keys.

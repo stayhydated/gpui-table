@@ -119,6 +119,51 @@ fn calculated_errors_and_unsupported_columns_are_explicit_and_atomic() {
 }
 
 #[test]
+fn ordering_validates_the_same_scope_it_installs() {
+    use std::{cell::Cell, rc::Rc};
+
+    let mut delegate = RecordTableDelegate::new(records());
+    delegate.rows[0].score = i64::MAX;
+    delegate.rows[0].adjustment = 1;
+    let include_first = Rc::new(Cell::new(false));
+    let scope = include_first.clone();
+    delegate.set_row_scope(move |row| row.id != 3 || scope.get());
+    assert_eq!(visible_ids(&delegate), [2, 1]);
+
+    include_first.set(true);
+    assert!(matches!(
+        delegate.set_ordering(order()),
+        Err(SortError::Calculation { .. })
+    ));
+    assert!(delegate.ordering().is_empty());
+    assert_eq!(visible_ids(&delegate), [2, 1]);
+}
+
+#[test]
+fn order_and_context_updates_each_scan_the_scope_once() {
+    use std::{cell::Cell, rc::Rc};
+
+    let mut delegate = RecordTableDelegate::new(records());
+    let calls = Rc::new(Cell::new(0));
+    let counter = calls.clone();
+    delegate.set_row_scope(move |_| {
+        counter.set(counter.get() + 1);
+        true
+    });
+    delegate.set_ordering(order()).unwrap();
+    assert_eq!(visible_ids(&delegate), [1, 3, 2]);
+    assert_eq!(calls.replace(0), delegate.rows.len());
+    delegate.set_filter_values(RecordFilterValues {
+        category: "a".into(),
+    });
+    delegate
+        .set_resolved_sort_columns(resolved_columns(1))
+        .unwrap();
+    assert_eq!(visible_ids(&delegate), [1, 3]);
+    assert_eq!(calls.get(), delegate.rows.len());
+}
+
+#[test]
 fn null_policy_and_persistence_round_trip() {
     let order = SortOrder::new(vec![
         SortClause::new("optional", SortDirection::Descending).with_nulls(NullPlacement::First),
