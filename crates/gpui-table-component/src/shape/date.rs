@@ -59,7 +59,7 @@ where
     }
 
     fn matches_field(field: &T, value: &Self::FilterValue) -> bool {
-        value.matches(&field.to_filter_date())
+        !value.is_active() || value.matches(&field.to_filter_date())
     }
 }
 
@@ -135,7 +135,7 @@ macro_rules! impl_date_range_shape_for {
                 }
 
                 fn matches_field(field: &$ty, value: &Self::FilterValue) -> bool {
-                    value.matches(&gpui_table_core::filter::ToCivilDate::to_civil_date(field))
+                    !value.is_active() || value.matches(&gpui_table_core::filter::ToCivilDate::to_civil_date(field))
                 }
             }
 
@@ -170,6 +170,16 @@ mod tests {
     use super::*;
     use gpui_table_core::filter::{FilterType, RangeValue};
     use gpui_table_runtime::shape::{GpuiTableFilterShape, GpuiTableFilterShapeFor};
+
+    #[cfg(feature = "spacetimedb")]
+    #[test]
+    fn inactive_range_skips_unrepresentable_required_fields() {
+        let field = spacetimedb_lib::Timestamp::from_micros_since_unix_epoch(i64::MAX);
+        let inactive = RangeValue::new();
+
+        assert!(DateRangeFilter::matches_field(&field, &inactive));
+        assert!(DateRangeFilterAdapter::matches_field(&field, &inactive));
+    }
 
     #[cfg(feature = "jiff")]
     #[test]
