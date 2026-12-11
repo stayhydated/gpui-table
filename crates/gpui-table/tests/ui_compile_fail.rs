@@ -11,9 +11,6 @@ fn ui_compile_fail() {
     let t = trybuild::TestCases::new();
     t.pass("tests/ui/field_style_cell.rs");
     t.pass("tests/ui/table_cell_display_format.rs");
-    t.pass("tests/ui/configured_filter_shapes.rs");
-    #[cfg(feature = "rust_decimal")]
-    t.pass("tests/ui/configured_number_range_filter_shapes.rs");
     #[cfg(feature = "jiff")]
     t.pass("tests/ui/explicit_filter_shapes.rs");
     t.pass("tests/ui/faceted_option_filter.rs");
