@@ -35,6 +35,10 @@ range anchors, cursors, and input revisions. Pointer modifiers, keyboard ranges,
 Select All, Escape, and ordering restoration use the same state. Explicit input
 uses `selection::select_row` or `selection::clear_selection`; source refreshes
 restore a `TableRowSelection` snapshot without incrementing its input revision.
+To enable multiple selection on an existing table, call
+`selection::enable_row_selection`. It keeps the current row selected.
+When deleting a record, call `remove_row_id` on the snapshot before restoring
+it so the next row does not inherit the deleted record’s selection.
 
 `text_cell` renders formatted text with a readable accessibility representation.
 Built-in cells and derived text formatters use it automatically.

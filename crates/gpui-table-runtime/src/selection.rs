@@ -19,6 +19,14 @@ pub struct RowSelectionState {
     preserve_unavailable: bool,
 }
 
+impl RowSelectionState {
+    pub(super) fn clear_rows(&mut self) {
+        self.rows.clear();
+        self.cursor = None;
+        self.anchor = None;
+    }
+}
+
 pub fn new_multi_row_table<D: OrderedTableDelegate>(
     mut delegate: D,
     window: &mut Window,
@@ -30,9 +38,17 @@ pub fn new_multi_row_table<D: OrderedTableDelegate>(
     TableState::new(delegate, window, cx).select_on_modifier_click(false)
 }
 
+/// Enable multiple selection without losing the current native row selection.
+/// Repeated calls preserve the existing selection and its range anchor.
 pub fn enable_row_selection<D: OrderedTableDelegate>(table: &mut TableState<D>) {
-    if let Some(state) = table.delegate_mut().row_selection_mut() {
+    let selected = table.selected_row();
+    if let Some(state) = table.delegate_mut().row_selection_mut()
+        && !state.enabled
+    {
         state.enabled = true;
+        state.rows = selected.into_iter().collect();
+        state.cursor = selected;
+        state.anchor = selected;
     }
 }
 

@@ -195,13 +195,13 @@ impl<Id: Clone + Eq> TableRowSelection<Id> {
             _ => None,
         };
         let row = row_ix.and_then(|ix| table.delegate().visible_row_id(ix));
-        let rows = if matches!(selection, TableSelection::Cell(_, _)) {
-            row.iter().cloned().collect()
-        } else {
-            crate::selection::selected_rows(table)
+        let rows = match selection {
+            TableSelection::Cell(_, _) => row.iter().cloned().collect(),
+            TableSelection::Row(_) => crate::selection::selected_rows(table)
                 .into_iter()
                 .filter_map(|ix| table.delegate().visible_row_id(ix))
-                .collect()
+                .collect(),
+            TableSelection::None | TableSelection::Column(_) => Vec::new(),
         };
         Self {
             row,
@@ -220,7 +220,12 @@ impl<Id: Clone + Eq> TableRowSelection<Id> {
         table: &mut TableState<D>,
         cx: &mut Context<TableState<D>>,
     ) {
-        if matches!(self.selection, TableSelection::Row(_)) {
+        // An empty selection can still have a cursor and anchor after a
+        // modifier-click. Restore those identities and clear stale row indices.
+        if matches!(
+            self.selection,
+            TableSelection::Row(_) | TableSelection::None
+        ) {
             let rows = self
                 .rows
                 .iter()
@@ -235,27 +240,30 @@ impl<Id: Clone + Eq> TableRowSelection<Id> {
             crate::selection::restore_rows(table, rows, cursor, anchor, cx);
             return;
         }
-        let selection = match (self.row, self.selection) {
-            (Some(id), TableSelection::Row(_)) => table
-                .delegate()
-                .visible_row_position(&id)
-                .map(TableSelection::Row)
-                .unwrap_or_default(),
-            (Some(id), TableSelection::Cell(_, col)) => table
-                .delegate()
-                .visible_row_position(&id)
-                .map(|ix| TableSelection::Cell(ix, col))
-                .unwrap_or_default(),
-            (None, TableSelection::Row(_) | TableSelection::Cell(_, _)) => TableSelection::None,
-            (_, selection) => selection,
-        };
+        // A cell or column replaces the previous row highlights without
+        // emitting a separate user-initiated clear event.
+        if let Some(state) = table.delegate_mut().row_selection_mut() {
+            state.clear_rows();
+        }
         let columns = table.delegate().columns_count(cx);
-        let selection = match selection {
-            TableSelection::Cell(row, column) if column >= columns => TableSelection::Row(row),
-            TableSelection::Column(column) if column >= columns => TableSelection::None,
-            selection => selection,
-        };
-        table.set_selection(selection, cx);
+        match self.selection {
+            TableSelection::Cell(_, column) => {
+                let row = self
+                    .row
+                    .and_then(|id| table.delegate().visible_row_position(&id));
+                match row {
+                    Some(row) if column < columns => table.set_selected_cell(row, column, cx),
+                    Some(row) => {
+                        crate::selection::restore_rows(table, vec![row], Some(row), Some(row), cx)
+                    },
+                    None => table.clear_selection(cx),
+                }
+            },
+            TableSelection::Column(column) if column < columns => {
+                table.set_selected_col(column, cx)
+            },
+            _ => table.clear_selection(cx),
+        }
     }
 }
 

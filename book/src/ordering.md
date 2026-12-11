@@ -174,3 +174,11 @@ record selection and clear it when the selected record is filtered out.
 Snapshots retain column positions; use `set_table_resolved_columns` to follow
 column keys during a presentation change. Restoring a snapshot whose column no
 longer exists selects its row for a cell snapshot or clears a column snapshot.
+
+For multiple selection, import `gpui_table::runtime::selection`. Use
+`selection::new_multi_row_table` or call
+`selection::enable_row_selection` on an existing table to keep its selected
+row. After a modifier-click deselects the last row, the range anchor follows
+that record across sorting. Use `selection::clear_selection` to clear the
+anchor too. When a record is permanently deleted, call
+`snapshot.remove_row_id(&id)` before restoring the snapshot.

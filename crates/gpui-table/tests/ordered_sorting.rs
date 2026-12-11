@@ -639,7 +639,7 @@ fn filtered_replacement_retains_record_and_presentation_column_identity(
     use gpui_kit::component::table::{TableSelection, TableState};
     use gpui_kit::{AppContext as _, Empty};
     use gpui_table::runtime::{
-        TableRowSelection, set_table_ordering, set_table_resolved_columns,
+        TableRowSelection, selection, set_table_ordering, set_table_resolved_columns,
         set_table_resolved_sort_columns,
     };
     use gpui_table::sort::{ResolvedSortColumn, ResolvedSortColumns};
@@ -735,14 +735,22 @@ fn filtered_replacement_retains_record_and_presentation_column_identity(
         .unwrap();
         assert_eq!(table.selection(), TableSelection::Column(native + 1));
         let retained_column = TableRowSelection::capture(table);
+        selection::enable_row_selection(table);
+        selection::select_row(table, 1, gpui_kit::Modifiers::none(), cx);
+        retained_column.clone().restore(table, cx);
+        assert_eq!(table.selection(), TableSelection::Column(native + 1));
+        assert!(selection::selected_rows(table).is_empty());
         table.set_selected_cell(0, native + 1, cx);
         let retained_cell = TableRowSelection::capture(table);
         set_table_resolved_columns(table, vec![presentation("resolved_score")], cx).unwrap();
         assert_eq!(table.selection(), TableSelection::Row(0));
+        selection::clear_selection(table, cx);
         retained_cell.restore(table, cx);
         assert_eq!(table.selection(), TableSelection::Row(0));
+        assert_eq!(selection::selected_rows(table), [0]);
         retained_column.restore(table, cx);
         assert_eq!(table.selection(), TableSelection::None);
+        assert!(selection::selected_rows(table).is_empty());
         for selection in [TableSelection::Row(99), TableSelection::Cell(99, 0)] {
             table.set_selection(selection, cx);
             let stale = TableRowSelection::capture(table);
@@ -833,6 +841,100 @@ fn excluded_header_action_cannot_change_filtered_order_or_selection(
         assert!(table.delegate().ordering().is_empty());
         assert_eq!(visible_ids(table.delegate()), [3, 1]);
         assert_eq!(table.selection(), TableSelection::Row(1));
+    });
+}
+
+#[gpui_kit::test]
+fn enabling_multi_row_selection_keeps_the_current_record(cx: &mut gpui_kit::TestAppContext) {
+    use gpui_kit::component::table::TableState;
+    use gpui_kit::{AppContext as _, Empty, Modifiers};
+    use gpui_table::runtime::{selection, set_table_ordering};
+
+    cx.update(gpui_kit::init);
+    let window = cx.add_window(|_, _| Empty);
+    let table = window
+        .update(cx, |_, window, cx| {
+            cx.new(|cx| TableState::new(RecordTableDelegate::new(records()), window, cx))
+        })
+        .unwrap();
+    table.update(cx, |table, cx| {
+        table.set_selected_row(0, cx);
+        selection::enable_row_selection(table);
+        assert_eq!(selection::selected_rows(table), [0]);
+        set_table_ordering(table, order(), cx).unwrap();
+        assert_eq!(selection::selected_rows(table), [1]);
+        selection::select_row(table, 2, Modifiers::secondary_key(cx), cx);
+        selection::enable_row_selection(table);
+        assert_eq!(selection::selected_rows(table), [1, 2]);
+    });
+}
+
+#[gpui_kit::test]
+fn deleting_the_last_selected_record_clears_multi_row_state(cx: &mut gpui_kit::TestAppContext) {
+    use gpui_kit::component::table::TableSelection;
+    use gpui_kit::{AppContext as _, Empty, Modifiers};
+    use gpui_table::runtime::{TableRowSelection, selection};
+
+    cx.update(gpui_kit::init);
+    let window = cx.add_window(|_, _| Empty);
+    let table = window
+        .update(cx, |_, window, cx| {
+            cx.new(|cx| {
+                selection::new_multi_row_table(RecordTableDelegate::new(records()), window, cx)
+            })
+        })
+        .unwrap();
+    table.update(cx, |table, cx| {
+        selection::select_row(table, 0, Modifiers::none(), cx);
+        let mut snapshot = TableRowSelection::capture(table);
+        let revision = snapshot.selection_revision();
+        snapshot.remove_row_id(&3);
+        table.delegate_mut().rows.remove(0);
+        table.refresh(cx);
+        snapshot.restore(table, cx);
+
+        assert_eq!(table.selection(), TableSelection::None);
+        assert!(selection::selected_rows(table).is_empty());
+        assert_eq!(selection::row_selection_cursor(table), None);
+        assert_eq!(selection::row_selection_anchor(table), None);
+        assert!(TableRowSelection::capture(table).row_ids().is_empty());
+        assert_eq!(selection::selection_revision(table), revision);
+    });
+}
+
+#[gpui_kit::test]
+fn deselected_range_anchor_follows_its_record_across_sorting(cx: &mut gpui_kit::TestAppContext) {
+    use gpui_kit::{AppContext as _, Empty, Modifiers};
+    use gpui_table::runtime::{selection, set_table_ordering};
+
+    cx.update(gpui_kit::init);
+    let window = cx.add_window(|_, _| Empty);
+    let table = window
+        .update(cx, |_, window, cx| {
+            cx.new(|cx| {
+                selection::new_multi_row_table(RecordTableDelegate::new(records()), window, cx)
+            })
+        })
+        .unwrap();
+    table.update(cx, |table, cx| {
+        selection::select_row(table, 0, Modifiers::none(), cx);
+        selection::select_row(table, 0, Modifiers::secondary_key(cx), cx);
+        assert!(selection::selected_rows(table).is_empty());
+        assert_eq!(selection::row_selection_anchor(table), Some(0));
+        set_table_ordering(table, order(), cx).unwrap();
+        assert!(selection::selected_rows(table).is_empty());
+        assert_eq!(selection::row_selection_anchor(table), Some(1));
+        assert_eq!(selection::row_selection_cursor(table), Some(1));
+        selection::select_row(
+            table,
+            2,
+            Modifiers {
+                shift: true,
+                ..Modifiers::none()
+            },
+            cx,
+        );
+        assert_eq!(selection::selected_rows(table), [1, 2]);
     });
 }
 
