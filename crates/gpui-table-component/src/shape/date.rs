@@ -14,6 +14,12 @@ pub struct DateRangeFilterAdapter;
 pub trait DateRangeFilterField {
     /// Converts the field value into the date matched by [`DateRangeFilter`].
     fn to_filter_date(&self) -> jiff::civil::Date;
+
+    /// Converts a field for range matching. Return `None` to exclude an
+    /// unrepresentable value from active ranges. Inactive ranges skip conversion.
+    fn try_to_filter_date(&self) -> Option<jiff::civil::Date> {
+        Some(self.to_filter_date())
+    }
 }
 
 #[cfg(feature = "jiff")]
@@ -38,7 +44,19 @@ impl_date_range_filter_field!(
 );
 
 #[cfg(all(feature = "jiff", feature = "spacetimedb"))]
-impl_date_range_filter_field!(spacetimedb_lib::Timestamp);
+impl DateRangeFilterField for spacetimedb_lib::Timestamp {
+    fn to_filter_date(&self) -> jiff::civil::Date {
+        gpui_table_core::filter::ToCivilDate::to_civil_date(self)
+    }
+
+    fn try_to_filter_date(&self) -> Option<jiff::civil::Date> {
+        use gpui_table_core::filter::ToCivilDate as _;
+
+        jiff::Timestamp::from_microsecond(self.to_micros_since_unix_epoch())
+            .ok()
+            .map(|instant| instant.to_civil_date())
+    }
+}
 
 #[cfg(feature = "jiff")]
 delegate_filter_shape!(DateRangeFilterAdapter, DateRangeFilter);
@@ -59,7 +77,10 @@ where
     }
 
     fn matches_field(field: &T, value: &Self::FilterValue) -> bool {
-        !value.is_active() || value.matches(&field.to_filter_date())
+        !value.is_active()
+            || field
+                .try_to_filter_date()
+                .is_some_and(|converted| value.matches(&converted))
     }
 }
 
@@ -74,7 +95,7 @@ where
 
     fn matches_field(field: &Option<T>, value: &Self::FilterValue) -> bool {
         matches_optional_field(field, value.is_active(), |field| {
-            value.matches(&field.to_filter_date())
+            DateRangeFilterAdapter::matches_field(field, value)
         })
     }
 }
@@ -135,7 +156,7 @@ macro_rules! impl_date_range_shape_for {
                 }
 
                 fn matches_field(field: &$ty, value: &Self::FilterValue) -> bool {
-                    !value.is_active() || value.matches(&gpui_table_core::filter::ToCivilDate::to_civil_date(field))
+                    DateRangeFilterAdapter::matches_field(field, value)
                 }
             }
 
@@ -145,9 +166,7 @@ macro_rules! impl_date_range_shape_for {
                 }
 
                 fn matches_field(field: &Option<$ty>, value: &Self::FilterValue) -> bool {
-                    matches_optional_field(field, value.is_active(), |field| {
-                        value.matches(&gpui_table_core::filter::ToCivilDate::to_civil_date(field))
-                    })
+                    DateRangeFilterAdapter::matches_field(field, value)
                 }
             }
         )*
@@ -170,6 +189,22 @@ mod tests {
     use super::*;
     use gpui_table_core::filter::{FilterType, RangeValue};
     use gpui_table_runtime::shape::{GpuiTableFilterShape, GpuiTableFilterShapeFor};
+
+    #[cfg(feature = "spacetimedb")]
+    #[test]
+    fn active_range_rejects_unrepresentable_timestamps() {
+        let epoch = jiff::civil::Date::new(1970, 1, 1).unwrap();
+        let range = RangeValue(None, Some(epoch));
+        for micros in [i64::MIN, i64::MAX] {
+            let field = spacetimedb_lib::Timestamp::from_micros_since_unix_epoch(micros);
+            assert!(!DateRangeFilter::matches_field(&field, &range));
+            assert!(!DateRangeFilter::matches_field(&Some(field), &range));
+            assert!(!DateRangeFilterAdapter::matches_field(&field, &range));
+            assert!(!DateRangeFilterAdapter::matches_field(&Some(field), &range));
+        }
+        let field = spacetimedb_lib::Timestamp::from_micros_since_unix_epoch(0);
+        assert!(DateRangeFilter::matches_field(&field, &range));
+    }
 
     #[cfg(feature = "spacetimedb")]
     #[test]

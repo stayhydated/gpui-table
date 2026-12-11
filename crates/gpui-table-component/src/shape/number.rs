@@ -14,6 +14,12 @@ pub struct NumberRangeFilterAdapter;
 pub trait NumberRangeFilterField {
     /// Converts the field value into the decimal matched by [`NumberRangeFilter`].
     fn to_filter_decimal(&self) -> rust_decimal::Decimal;
+
+    /// Converts a field for range matching. Return `None` to exclude an
+    /// unrepresentable value from active ranges. Inactive ranges skip conversion.
+    fn try_to_filter_decimal(&self) -> Option<rust_decimal::Decimal> {
+        Some(self.to_filter_decimal())
+    }
 }
 
 #[cfg(feature = "rust_decimal")]
@@ -30,9 +36,29 @@ macro_rules! impl_number_range_filter_field {
 }
 
 #[cfg(feature = "rust_decimal")]
+impl NumberRangeFilterField for f32 {
+    fn to_filter_decimal(&self) -> rust_decimal::Decimal {
+        gpui_table_core::filter::ToDecimal::to_decimal(self)
+    }
+
+    fn try_to_filter_decimal(&self) -> Option<rust_decimal::Decimal> {
+        rust_decimal::Decimal::from_f32_retain(*self)
+    }
+}
+
+#[cfg(feature = "rust_decimal")]
+impl NumberRangeFilterField for f64 {
+    fn to_filter_decimal(&self) -> rust_decimal::Decimal {
+        gpui_table_core::filter::ToDecimal::to_decimal(self)
+    }
+
+    fn try_to_filter_decimal(&self) -> Option<rust_decimal::Decimal> {
+        rust_decimal::Decimal::from_f64_retain(*self)
+    }
+}
+
+#[cfg(feature = "rust_decimal")]
 impl_number_range_filter_field!(
-    f32,
-    f64,
     i8,
     i16,
     i32,
@@ -126,7 +152,10 @@ where
     }
 
     fn matches_field(field: &T, value: &Self::FilterValue) -> bool {
-        !value.is_active() || value.matches(&field.to_filter_decimal())
+        !value.is_active()
+            || field
+                .try_to_filter_decimal()
+                .is_some_and(|converted| value.matches(&converted))
     }
 }
 
@@ -141,7 +170,7 @@ where
 
     fn matches_field(field: &Option<T>, value: &Self::FilterValue) -> bool {
         matches_optional_field(field, value.is_active(), |field| {
-            value.matches(&field.to_filter_decimal())
+            NumberRangeFilterAdapter::matches_field(field, value)
         })
     }
 }
@@ -202,7 +231,7 @@ macro_rules! impl_number_range_shape_for {
                 }
 
                 fn matches_field(field: &$ty, value: &Self::FilterValue) -> bool {
-                    !value.is_active() || value.matches(&gpui_table_core::filter::ToDecimal::to_decimal(field))
+                    NumberRangeFilterAdapter::matches_field(field, value)
                 }
             }
 
@@ -212,9 +241,7 @@ macro_rules! impl_number_range_shape_for {
                 }
 
                 fn matches_field(field: &Option<$ty>, value: &Self::FilterValue) -> bool {
-                    matches_optional_field(field, value.is_active(), |field| {
-                        value.matches(&gpui_table_core::filter::ToDecimal::to_decimal(field))
-                    })
+                    NumberRangeFilterAdapter::matches_field(field, value)
                 }
             }
         )*
@@ -246,6 +273,23 @@ mod tests {
     use super::*;
     use gpui_table_core::filter::{FilterType, RangeValue};
     use gpui_table_runtime::shape::{GpuiTableFilterShape, GpuiTableFilterShapeFor};
+
+    #[cfg(feature = "rust_decimal")]
+    #[test]
+    fn active_range_rejects_unrepresentable_floats() {
+        let range = RangeValue(Some(rust_decimal::Decimal::ZERO), None);
+        for field in [f64::NAN, f64::INFINITY, f64::MAX] {
+            assert!(!NumberRangeFilter::matches_field(&field, &range));
+            assert!(!NumberRangeFilterAdapter::matches_field(
+                &Some(field),
+                &range
+            ));
+        }
+        for field in [f32::NAN, f32::NEG_INFINITY, f32::MAX] {
+            assert!(!NumberRangeFilter::matches_field(&Some(field), &range));
+            assert!(!NumberRangeFilterAdapter::matches_field(&field, &range));
+        }
+    }
 
     #[cfg(feature = "rust_decimal")]
     #[test]
