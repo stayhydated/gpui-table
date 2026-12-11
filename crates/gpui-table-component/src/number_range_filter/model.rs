@@ -71,7 +71,13 @@ pub(super) fn step_amount(
     range_min: Decimal,
     range_max: Decimal,
 ) -> Decimal {
-    configured.unwrap_or((range_max - range_min) / Decimal::ONE_HUNDRED)
+    configured.unwrap_or_else(|| {
+        // The span can overflow even though one percent of it fits.
+        match range_max.checked_sub(range_min) {
+            Some(span) => span / Decimal::ONE_HUNDRED,
+            None => range_max / Decimal::ONE_HUNDRED - range_min / Decimal::ONE_HUNDRED,
+        }
+    })
 }
 
 pub(super) fn stepped_value(
@@ -83,8 +89,8 @@ pub(super) fn stepped_value(
 ) -> Decimal {
     let current = current.unwrap_or(fallback);
     let value = match direction {
-        StepDirection::Increment => current + step,
-        StepDirection::Decrement => current - step,
+        StepDirection::Increment => current.saturating_add(step),
+        StepDirection::Decrement => current.saturating_sub(step),
     };
     explicit_range.map_or(value, |(min, max)| value.clamp(min, max))
 }
@@ -148,6 +154,40 @@ mod tests {
                 Decimal::ONE_HUNDRED,
             ),
             (0.0, 100.0, 0.0, 100.0)
+        );
+    }
+
+    #[test]
+    fn full_decimal_span_supports_configured_and_default_steps() {
+        assert_eq!(
+            step_amount(Some(Decimal::ONE), Decimal::MIN, Decimal::MAX),
+            Decimal::ONE
+        );
+        let default = step_amount(None, Decimal::MIN, Decimal::MAX);
+        assert_eq!(default, Decimal::MAX / Decimal::from(50));
+    }
+
+    #[test]
+    fn stepping_at_decimal_limits_saturates_before_clamping() {
+        for (current, direction) in [
+            (Decimal::MAX, StepDirection::Increment),
+            (Decimal::MIN, StepDirection::Decrement),
+        ] {
+            assert_eq!(
+                stepped_value(Some(current), Decimal::ZERO, Decimal::ONE, direction, None),
+                current
+            );
+        }
+        let upper = Decimal::MAX - Decimal::ONE;
+        assert_eq!(
+            stepped_value(
+                Some(upper),
+                Decimal::ZERO,
+                Decimal::TEN,
+                StepDirection::Increment,
+                Some((Decimal::ZERO, upper))
+            ),
+            upper
         );
     }
 

@@ -471,26 +471,19 @@ impl NumberRangeFilter {
         cx.notify();
     }
 
+    fn sync_bound_inputs(&self, window: &mut Window, cx: &mut Context<Self>) {
+        for (input, value) in [(&self.min_input, self.min), (&self.max_input, self.max)] {
+            if let Some(input) = input {
+                input.update(cx, |state, cx| {
+                    state.set_value(value.map(format_decimal).unwrap_or_default(), window, cx);
+                });
+            }
+        }
+    }
+
     fn sync_components(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         match self.last_changed {
-            LastChanged::Slider => {
-                // Slider changed - update input values
-                if let Some(min_input) = &self.min_input
-                    && let Some(min) = self.min
-                {
-                    min_input.update(cx, |state, cx| {
-                        state.set_value(format_decimal(min), window, cx);
-                    });
-                }
-
-                if let Some(max_input) = &self.max_input
-                    && let Some(max) = self.max
-                {
-                    max_input.update(cx, |state, cx| {
-                        state.set_value(format_decimal(max), window, cx);
-                    });
-                }
-            },
+            LastChanged::Slider => self.sync_bound_inputs(window, cx),
             LastChanged::MinInput | LastChanged::MaxInput => {
                 // Input changed - update slider
                 if let Some(slider) = &self.slider_state {
@@ -503,34 +496,10 @@ impl NumberRangeFilter {
     }
 
     fn reset_inner(&mut self, notify_change: bool, window: &mut Window, cx: &mut Context<Self>) {
-        self.min = None;
-        self.max = None;
-        self.recompute_dynamic_range_from_values();
-        self.pending_apply = false;
-        self._debounce_task = None;
-
-        if let Some(input) = &self.min_input {
-            input.update(cx, |state, cx| {
-                state.set_value("", window, cx);
-            });
-        }
-        if let Some(input) = &self.max_input {
-            input.update(cx, |state, cx| {
-                state.set_value("", window, cx);
-            });
-        }
-        // Reset slider to full range
-        if let Some(slider) = &self.slider_state {
-            self.sync_slider_state(slider, cx);
-        }
-
+        self.set_silent((None, None), window, cx);
         if notify_change {
-            // Reset applies immediately (no debounce for clear action)
             (self.on_change)((None, None), window, cx);
         }
-
-        self.last_changed = LastChanged::None;
-        cx.notify();
     }
 
     fn clear(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -569,8 +538,11 @@ impl NumberRangeFilter {
         self.recompute_dynamic_range_from_values();
         self.pending_apply = false;
         self._debounce_task = None;
-        self.last_changed = LastChanged::Slider;
-        self.sync_components(window, cx);
+        self.last_changed = LastChanged::None;
+        self.sync_bound_inputs(window, cx);
+        if let Some(slider) = &self.slider_state {
+            self.sync_slider_state(slider, cx);
+        }
         cx.notify();
     }
 
@@ -706,6 +678,46 @@ mod tests {
             assert_eq!(filter.format_range(), "");
             assert!(!filter.has_value());
         });
+    }
+
+    #[gpui_kit::test]
+    fn silent_replacement_updates_both_bound_inputs_and_slider(cx: &mut TestAppContext) {
+        cx.update(gpui_kit::component::init);
+        cx.update(|cx| crate::i18n::init(cx).unwrap());
+        let filter = cx.update(|cx| {
+            NumberRangeFilter::new(
+                "Amount",
+                (Some(Decimal::TEN), Some(Decimal::from(20))),
+                |_, _, _| panic!("silent replacement emitted a change"),
+                cx,
+            )
+        });
+        let window = cx.add_window(|_, _| Empty);
+        window
+            .update(cx, |_, window, cx| {
+                filter.update(cx, |filter, cx| {
+                    filter.ensure_inputs(window, cx);
+                    for (bounds, min, max, start, end) in [
+                        ((None, Some(Decimal::from(50))), "", "50", 0., 50.),
+                        ((Some(Decimal::from(-5)), None), "-5", "", -5., 100.),
+                        ((None, None), "", "", 0., 100.),
+                    ] {
+                        filter.set_silent(bounds, window, cx);
+                        assert_eq!(filter.value(), bounds);
+                        assert_eq!(
+                            filter.min_input.as_ref().unwrap().read(cx).value().as_ref(),
+                            min
+                        );
+                        assert_eq!(
+                            filter.max_input.as_ref().unwrap().read(cx).value().as_ref(),
+                            max
+                        );
+                        let slider = filter.slider_state.as_ref().unwrap().read(cx).value();
+                        assert_eq!((slider.start(), slider.end()), (start, end));
+                    }
+                });
+            })
+            .unwrap();
     }
 
     #[gpui_kit::test]
