@@ -7,7 +7,7 @@
 adapter shapes, controlled `SortEditor`, reset control, and `TableStatusBar` for applications using
 the [`gpui-table`][facade] derive workflow.
 
-Requires Rust 1.100 or newer. Uses `gpui-kit` 0.11.0.
+Requires Rust 1.100 or newer. Uses `gpui-kit` 0.12.0.
 
 Use the same components directly when the application owns the filter layout.
 
