@@ -19,9 +19,6 @@ pub(super) fn expand_gpui_table(
     meta: TableMeta,
     original_input: &DeriveInput,
 ) -> syn::Result<proc_macro2::TokenStream> {
-    #[cfg(not(feature = "mcp"))]
-    let _ = original_input;
-
     let TableMeta {
         ident: struct_name,
         data,
@@ -607,8 +604,10 @@ pub(super) fn expand_gpui_table(
     // Generate FilterEntities struct for UI components (only when filters enabled)
     let filter_entities_impl = generate_filter_entities(&struct_name, &filter_fields, &fluent);
 
-    // Generate matches_filters() method on the struct (only when filters enabled)
-    let matches_filters_impl = generate_matches_filters_method(&struct_name, &filter_fields);
+    // MCP exposes the empty filter type as a public associated type.
+    let filter_visibility = mcp_enabled.then_some(&original_input.vis);
+    let matches_filters_impl =
+        generate_matches_filters_method(&struct_name, &filter_fields, filter_visibility);
 
     #[cfg(feature = "mcp")]
     let mcp_impl = if let Some(mcp_options) = mcp.as_ref() {

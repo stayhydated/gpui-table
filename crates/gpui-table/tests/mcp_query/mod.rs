@@ -69,7 +69,7 @@ struct UserRow {
         description = "Exercise pagination-only MCP behavior."
     )
 )]
-struct NoFilterQueryRow {
+pub struct NoFilterQueryRow {
     name: String,
 }
 
