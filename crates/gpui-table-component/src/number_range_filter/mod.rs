@@ -511,8 +511,10 @@ impl NumberRangeFilter {
     }
 
     /// Apply the current filter value via callback.
-    /// Call this from parent when you want to trigger the on_change.
+    /// Applying immediately cancels any scheduled callback for the same edit.
     pub fn apply(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.pending_apply = false;
+        self._debounce_task = None;
         (self.on_change)((self.min, self.max), window, cx);
     }
 
@@ -718,6 +720,104 @@ mod tests {
                 });
             })
             .unwrap();
+    }
+
+    #[gpui_kit::test]
+    fn numeric_apply_consumes_pending_edits_once(cx: &mut TestAppContext) {
+        use gpui_kit::Render as _;
+        use std::time::Duration;
+
+        cx.update(gpui_kit::component::init);
+        cx.update(|cx| crate::i18n::init(cx).unwrap());
+        let changes = Rc::new(RefCell::new(Vec::new()));
+        let output = changes.clone();
+        let filter = cx.update(|cx| {
+            NumberRangeFilter::new(
+                "Amount",
+                (None, None),
+                move |bounds, _, _| output.borrow_mut().push(bounds),
+                cx,
+            )
+        });
+        let window = cx.add_window(|_, _| Empty);
+        let input = window
+            .update(cx, |_, window, cx| {
+                filter.update(cx, |filter, cx| {
+                    filter.ensure_inputs(window, cx);
+                    filter.min_input.clone().unwrap()
+                })
+            })
+            .unwrap();
+        let edit = |cx: &mut TestAppContext, text: &'static str| {
+            window
+                .update(cx, |_, window, cx| {
+                    input.update(cx, |input, cx| input.replace_all(text, window, cx));
+                })
+                .unwrap();
+            cx.run_until_parked();
+        };
+        let expire = |cx: &mut TestAppContext| {
+            cx.executor()
+                .advance_clock(Duration::from_millis(super::DEBOUNCE_MS + 1));
+            cx.run_until_parked();
+        };
+        let render = |cx: &mut TestAppContext| {
+            window
+                .update(cx, |_, window, cx| {
+                    filter.update(cx, |filter, cx| {
+                        _ = filter.render(window, cx);
+                    });
+                })
+                .unwrap();
+        };
+
+        // Explicit apply can race either the timer or its deferred render.
+        for (text, before_render) in [("10", false), ("20", true)] {
+            edit(cx, text);
+            if before_render {
+                expire(cx);
+            }
+            window
+                .update(cx, |_, window, cx| {
+                    filter.update(cx, |filter, cx| filter.apply(window, cx));
+                })
+                .unwrap();
+            expire(cx);
+            render(cx);
+        }
+        assert_eq!(
+            &*changes.borrow(),
+            &[(Some(Decimal::TEN), None), (Some(Decimal::from(20)), None)]
+        );
+
+        edit(cx, "30");
+        window
+            .update(cx, |_, window, cx| {
+                filter.update(cx, |filter, cx| filter.reset_silent(window, cx));
+            })
+            .unwrap();
+        expire(cx);
+        render(cx);
+        edit(cx, "40");
+        expire(cx);
+        window
+            .update(cx, |_, window, cx| {
+                filter.update(cx, |filter, cx| {
+                    filter.set_silent((None, Some(Decimal::TEN)), window, cx)
+                });
+            })
+            .unwrap();
+        render(cx);
+        assert_eq!(changes.borrow().len(), 2);
+
+        edit(cx, "5");
+        expire(cx);
+        render(cx);
+        assert_eq!(changes.borrow().len(), 3);
+        assert_eq!(
+            changes.borrow()[2],
+            (Some(Decimal::from(5)), Some(Decimal::TEN))
+        );
     }
 
     #[gpui_kit::test]
