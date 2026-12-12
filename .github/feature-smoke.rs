@@ -3,6 +3,9 @@ fn accepts_cell<T: gpui_table::TableCell>() {}
 fn main() {
     use gpui_kit::IntoElement as _;
     let _ = gpui_table::sort::ResolvedSortColumn::new("calculated", |row: &u64| Ok(Some(*row)));
+    let _ = gpui_table::sort::ResolvedSortColumn::new_cached("lower", |row: &String| {
+        Ok(Some(row.to_lowercase()))
+    });
     let _ = gpui_table::sort::ResolvedSortColumns::<u64>::default();
     let _ = gpui_table::runtime::ResolvedTableColumn::<u64>::new(
         gpui_kit::component::table::Column::new("calculated", "Calculated"),

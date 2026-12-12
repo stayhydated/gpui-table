@@ -16,6 +16,8 @@ controls and direct ordering to source-supported keys. An empty list disables
 ordering; configure restrictions before presenting a delegate.
 
 `sort::ResolvedSortColumns` binds application-resolved keys to typed extraction.
+Use `sort::ResolvedSortColumn::new_cached` for expensive keys when you can
+store one value per selected position for the duration of a sort.
 `runtime::set_table_resolved_sort_columns` applies a replacement while preserving
 selection. Attach `runtime::ResolvedTableColumn<Row>` for caller-rendered cells
 and use `runtime::set_table_resolved_columns` when replacing their presentation.

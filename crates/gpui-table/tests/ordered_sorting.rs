@@ -553,6 +553,45 @@ fn resolved_columns_execute_typed_context_with_native_keys_nulls_and_stable_iden
 }
 
 #[test]
+fn cached_resolved_keys_are_rebuilt_on_refresh_and_after_errors() {
+    use gpui_table::sort::{ResolvedSortColumn, ResolvedSortColumns};
+    use std::sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering::Relaxed},
+    };
+
+    let calls = Arc::new(AtomicUsize::new(0));
+    let counter = calls.clone();
+    let column = ResolvedSortColumn::new_cached("resolved_score", move |row: &Record| {
+        counter.fetch_add(1, Relaxed);
+        calculated_score(row)
+    })
+    .unwrap();
+    let mut delegate = RecordTableDelegate::new(records());
+    delegate
+        .set_resolved_sort_columns(ResolvedSortColumns::new([column]).unwrap())
+        .unwrap();
+    delegate.set_ordering(resolved_order()).unwrap();
+    assert_eq!(visible_ids(&delegate), [2, 1, 3]);
+    assert_eq!(calls.swap(0, Relaxed), 3);
+
+    delegate.rows[2].score = i64::MAX;
+    delegate.refresh_filtered_rows();
+    assert!(matches!(
+        delegate.sort_error(),
+        Some(SortError::Calculation { .. })
+    ));
+    assert_eq!(visible_ids(&delegate), [3, 2, 1]);
+    assert_eq!(calls.swap(0, Relaxed), 3);
+
+    delegate.rows[2].score = 16;
+    delegate.refresh_filtered_rows();
+    assert_eq!(delegate.sort_error(), None);
+    assert_eq!(visible_ids(&delegate), [1, 2, 3]);
+    assert_eq!(calls.load(Relaxed), 3);
+}
+
+#[test]
 fn resolved_capabilities_reject_shadowed_duplicate_unknown_and_failed_keys_atomically() {
     use gpui_table::sort::{ResolvedSortColumn, ResolvedSortColumns};
     assert!(

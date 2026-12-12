@@ -111,6 +111,9 @@ source keys. Use the same typed extraction in cells and ordering; native/resolve
 key collisions and context replacement failures are atomic. The application owns
 authorization/readiness and complete-result backend execution. Retire a resolved
 key after clearing orders and capability restrictions that use it.
+For expensive deterministic keys, `ResolvedSortColumn::new_cached` trades
+one stored key per selected position for one extraction per sort and position.
+Keep `new` for cheap or borrowed keys. Refresh after editing rows.
 Use existing UI composition for `SortEditor`; it emits controlled changes and
 owns no persistence, backend or formula language.
 

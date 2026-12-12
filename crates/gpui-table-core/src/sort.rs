@@ -120,9 +120,24 @@ impl SortOrder {
         indices: &mut [usize],
     ) -> Result<(), SortError> {
         self.validate::<R>()?;
-        sort_indices_by(self, rows, indices, &|left, right, clause| {
-            left.compare_sort_clause(right, clause)
-        })
+        validate_indices(rows, indices)?;
+        if self.is_empty() {
+            return Ok(());
+        }
+        for &ix in indices.iter() {
+            for clause in self.clauses() {
+                check_self_comparison(rows[ix].compare_sort_clause(&rows[ix], clause)?, clause)?;
+            }
+        }
+        let mut ordered = indices.to_vec();
+        let mut scratch = ordered.clone();
+        merge_sort(&mut ordered, &mut scratch, &|left, right| {
+            compare_clauses(&rows[left], &rows[right], self.clauses(), |clause| {
+                rows[left].compare_sort_clause(&rows[right], clause)
+            })
+        })?;
+        indices.copy_from_slice(&ordered);
+        Ok(())
     }
 
     /// Order a complete source before pagination. Errors leave it unchanged.
@@ -148,17 +163,61 @@ pub trait SortableRow {
 type ResolvedComparison<R> =
     dyn Fn(&R, &R, &SortClause) -> Result<Ordering, SortError> + Send + Sync;
 
+enum Extraction<R> {
+    Direct(Arc<ResolvedComparison<R>>),
+    Cached(Arc<dyn Fn(usize) -> Box<dyn KeyCache<R>> + Send + Sync>),
+}
+
+// Erase the key type once per active column, keeping its values in a typed vector.
+trait KeyCache<R> {
+    fn push(&mut self, row: &R) -> Result<(), SortError>;
+    fn compare(
+        &self,
+        left: usize,
+        right: usize,
+        clause: &SortClause,
+    ) -> Result<Ordering, SortError>;
+}
+
+struct Keys<K, F> {
+    extract: Arc<F>,
+    values: Vec<Option<K>>,
+}
+
+impl<R, K: PartialOrd, F: Fn(&R) -> Result<Option<K>, SortError>> KeyCache<R> for Keys<K, F> {
+    fn push(&mut self, row: &R) -> Result<(), SortError> {
+        self.values.push((self.extract)(row)?);
+        Ok(())
+    }
+
+    fn compare(
+        &self,
+        left: usize,
+        right: usize,
+        clause: &SortClause,
+    ) -> Result<Ordering, SortError> {
+        compare_values(
+            self.values[left].as_ref(),
+            self.values[right].as_ref(),
+            clause,
+        )
+    }
+}
+
 /// One application-resolved stable key with an executable typed calculation.
 /// The owning application resolves vocabulary, authorization and source readiness.
 pub struct ResolvedSortColumn<R> {
     key: String,
-    compare: Arc<ResolvedComparison<R>>,
+    extraction: Extraction<R>,
 }
 impl<R> Clone for ResolvedSortColumn<R> {
     fn clone(&self) -> Self {
         Self {
             key: self.key.clone(),
-            compare: self.compare.clone(),
+            extraction: match &self.extraction {
+                Extraction::Direct(compare) => Extraction::Direct(compare.clone()),
+                Extraction::Cached(make) => Extraction::Cached(make.clone()),
+            },
         }
     }
 }
@@ -178,17 +237,46 @@ impl<R> ResolvedSortColumn<R> {
     where
         F: Fn(&R) -> Result<Option<K>, SortError> + Send + Sync + 'static,
     {
-        let key = key.into();
-        SortOrder::new(vec![SortClause::new(key.clone(), SortDirection::Ascending)])?;
-        Ok(Self {
-            key,
-            compare: Arc::new(move |left, right, clause| {
+        Self::with_extraction(
+            key.into(),
+            Extraction::Direct(Arc::new(move |left, right, clause| {
                 let left = extract(left)?;
                 let right = extract(right)?;
                 compare_values(left.as_ref(), right.as_ref(), clause)
-            }),
-        })
+            })),
+        )
     }
+
+    /// Extract an expensive, deterministic key once per selected position per sort.
+    ///
+    /// Each active cached column stores one `Option<K>` per position (plus any owned
+    /// data) until the sort returns, including when a comparison fails. A refresh
+    /// builds fresh keys. Repeated source indices count as separate positions.
+    /// Prefer [`Self::new`] for cheap keys or when scratch memory is limited.
+    pub fn new_cached<K: PartialOrd + 'static, F>(
+        key: impl Into<String>,
+        extract: F,
+    ) -> Result<Self, SortError>
+    where
+        F: Fn(&R) -> Result<Option<K>, SortError> + Send + Sync + 'static,
+    {
+        let extract = Arc::new(extract);
+        Self::with_extraction(
+            key.into(),
+            Extraction::Cached(Arc::new(move |len| {
+                Box::new(Keys {
+                    extract: extract.clone(),
+                    values: Vec::with_capacity(len),
+                })
+            })),
+        )
+    }
+
+    fn with_extraction(key: String, extraction: Extraction<R>) -> Result<Self, SortError> {
+        SortOrder::new(vec![SortClause::new(key.clone(), SortDirection::Ascending)])?;
+        Ok(Self { key, extraction })
+    }
+
     /// Stable application-resolved column key.
     pub fn key(&self) -> &str {
         &self.key
@@ -196,7 +284,7 @@ impl<R> ResolvedSortColumn<R> {
 }
 
 /// Resolved additions to the row's declared sortable keys, retained by the source owner.
-/// Native keys and resolved keys use one fallible, atomic ordering implementation.
+/// Native and resolved keys share the same fallible, atomic ordering semantics.
 pub struct ResolvedSortColumns<R> {
     columns: BTreeMap<String, ResolvedSortColumn<R>>,
 }
@@ -259,14 +347,56 @@ impl<R: SortableRow> ResolvedSortColumns<R> {
         rows: &[R],
         indices: &mut [usize],
     ) -> Result<(), SortError> {
-        self.validate(order)?;
-        sort_indices_by(order, rows, indices, &|left, right, clause| match self
-            .columns
-            .get(clause.column())
+        if self.columns.is_empty()
+            || !order
+                .clauses()
+                .iter()
+                .any(|c| self.columns.contains_key(c.column()))
         {
-            Some(column) => (column.compare)(left, right, clause),
-            None => left.compare_sort_clause(right, clause),
-        })
+            return order.sort_indices(rows, indices);
+        }
+        self.validate(order)?;
+        validate_indices(rows, indices)?;
+
+        let mut plan = order
+            .clauses()
+            .iter()
+            .map(|clause| {
+                let source = match self.columns.get(clause.column()).map(|c| &c.extraction) {
+                    None => Source::Native,
+                    Some(Extraction::Direct(compare)) => Source::Direct(compare.as_ref()),
+                    Some(Extraction::Cached(make)) => Source::Cached(make(indices.len())),
+                };
+                (clause, source)
+            })
+            .collect::<Vec<_>>();
+
+        // Preserve the row-major error order, even for secondary keys that never break a tie.
+        for (position, &ix) in indices.iter().enumerate() {
+            let row = &rows[ix];
+            for (clause, source) in &mut plan {
+                if let Source::Cached(cache) = source {
+                    cache.push(row)?;
+                }
+                let entry = (position, row);
+                check_self_comparison(source.compare(entry, entry, clause)?, clause)?;
+            }
+        }
+
+        // Positions keep caches dense even for sparse selections and duplicate indices.
+        let mut positions = (0..indices.len()).collect::<Vec<_>>();
+        let mut scratch = positions.clone();
+        merge_sort(&mut positions, &mut scratch, &|left, right| {
+            let (a, b) = (&rows[indices[left]], &rows[indices[right]]);
+            compare_clauses(a, b, &plan, |(clause, source)| {
+                source.compare((left, a), (right, b), clause)
+            })
+        })?;
+        for (slot, position) in scratch.iter_mut().zip(positions) {
+            *slot = indices[position];
+        }
+        indices.copy_from_slice(&scratch);
+        Ok(())
     }
     /// Build the complete ordered source permutation before pagination.
     pub fn sorted_indices(&self, order: &SortOrder, rows: &[R]) -> Result<Vec<usize>, SortError> {
@@ -282,6 +412,43 @@ impl<R: SortableRow> ResolvedSortColumns<R> {
     }
 }
 
+// Only the per-sort plan owns key storage. Clones of a column share the extractor.
+enum Source<'a, R> {
+    Native,
+    Direct(&'a ResolvedComparison<R>),
+    Cached(Box<dyn KeyCache<R>>),
+}
+
+impl<R: SortableRow> Source<'_, R> {
+    fn compare(
+        &self,
+        (i, left): (usize, &R),
+        (j, right): (usize, &R),
+        clause: &SortClause,
+    ) -> Result<Ordering, SortError> {
+        match self {
+            Self::Native => left.compare_sort_clause(right, clause),
+            Self::Direct(compare) => compare(left, right, clause),
+            Self::Cached(cache) => cache.compare(i, j, clause),
+        }
+    }
+}
+
+fn compare_clauses<R: SortableRow, C>(
+    left: &R,
+    right: &R,
+    clauses: &[C],
+    compare: impl Fn(&C) -> Result<Ordering, SortError>,
+) -> Result<Ordering, SortError> {
+    for clause in clauses {
+        let compared = compare(clause)?;
+        if compared != Ordering::Equal {
+            return Ok(compared);
+        }
+    }
+    left.compare_sort_identity(right)
+}
+
 fn apply_permutation<R>(rows: &mut Vec<R>, indices: Vec<usize>) {
     let mut source = std::mem::take(rows)
         .into_iter()
@@ -293,37 +460,17 @@ fn apply_permutation<R>(rows: &mut Vec<R>, indices: Vec<usize>) {
             .map(|ix| source[ix].take().expect("sort permutation")),
     );
 }
-fn sort_indices_by<R: SortableRow>(
-    order: &SortOrder,
-    rows: &[R],
-    indices: &mut [usize],
-    compare: &impl Fn(&R, &R, &SortClause) -> Result<Ordering, SortError>,
-) -> Result<(), SortError> {
+fn validate_indices<R>(rows: &[R], indices: &[usize]) -> Result<(), SortError> {
     if let Some(ix) = indices.iter().find(|ix| **ix >= rows.len()) {
         return Err(SortError::InvalidRowIndex(*ix));
     }
-    if order.is_empty() {
-        return Ok(());
+    Ok(())
+}
+
+fn check_self_comparison(compared: Ordering, clause: &SortClause) -> Result<(), SortError> {
+    if compared != Ordering::Equal {
+        return Err(SortError::UnorderedColumn(clause.column().into()));
     }
-    for ix in indices.iter().copied() {
-        for clause in order.clauses() {
-            if compare(&rows[ix], &rows[ix], clause)? != Ordering::Equal {
-                return Err(SortError::UnorderedColumn(clause.column().into()));
-            }
-        }
-    }
-    let mut ordered = indices.to_vec();
-    let mut scratch = ordered.clone();
-    merge_sort(&mut ordered, &mut scratch, &|left, right| {
-        for clause in order.clauses() {
-            let compared = compare(&rows[left], &rows[right], clause)?;
-            if compared != Ordering::Equal {
-                return Ok(compared);
-            }
-        }
-        rows[left].compare_sort_identity(&rows[right])
-    })?;
-    indices.copy_from_slice(&ordered);
     Ok(())
 }
 
