@@ -24,44 +24,44 @@ license = "MIT OR Apache-2.0"
 publish = true
 repository = "https://github.com/stayhydated/gpui-table"
 rust-version = "1.100"
-version = "0.11.0"
+version = "0.12.0"
 
 [workspace.dependencies]
 anyhow = "1.0.105"
 clap = "4.6.10"
-component-shape = "0.6.0"
-component-shape-codegen = "0.6.0"
-component-shape-mcp = "0.6.0"
+component-shape = "0.7.0"
+component-shape-codegen = "0.7.0"
+component-shape-mcp = "0.7.0"
 console_error_panic_hook = "0.1.7"
 criterion = { default-features = false, features = [ "cargo_bench_support" ], version = "0.8.2" }
 darling = "0.24.1"
 derive_more = "2.1.1"
 dioxus = { default-features = false, version = "0.7.10" }
 env_logger = "0.11.13"
-es-fluent = "=0.22.0"
-es-fluent-build = "=0.22.0"
-es-fluent-manager-embedded = "=0.22.0"
+es-fluent = "=0.23.0"
+es-fluent-build = "=0.23.0"
+es-fluent-manager-embedded = "=0.23.0"
 fake = "5.1.0"
-gpui-es-fluent = "0.6.0"
+gpui-es-fluent = "0.7.0"
 gpui-kit = "=0.12.0"
-gpui-storybook = "0.10.0"
-gpui-table = { path = "crates/gpui-table", version = "0.11.0" }
-gpui-table-component = { default-features = false, path = "crates/gpui-table-component", version = "0.11.0" }
-gpui-table-core = { default-features = false, path = "crates/gpui-table-core", version = "0.11.0" }
-gpui-table-derive = { path = "crates/gpui-table-derive", version = "0.11.0" }
-gpui-table-mcp = { default-features = false, path = "crates/gpui-table-mcp", version = "0.11.0" }
-gpui-table-prototyping-core = { path = "crates/gpui-table-prototyping-core", version = "0.11.0" }
-gpui-table-runtime = { default-features = false, path = "crates/gpui-table-runtime", version = "0.11.0" }
-gpui-table-schema = { path = "crates/gpui-table-schema", version = "0.11.0" }
+gpui-storybook = "0.11.0"
+gpui-table = { path = "crates/gpui-table", version = "0.12.0" }
+gpui-table-component = { default-features = false, path = "crates/gpui-table-component", version = "0.12.0" }
+gpui-table-core = { default-features = false, path = "crates/gpui-table-core", version = "0.12.0" }
+gpui-table-derive = { path = "crates/gpui-table-derive", version = "0.12.0" }
+gpui-table-mcp = { default-features = false, path = "crates/gpui-table-mcp", version = "0.12.0" }
+gpui-table-prototyping-core = { path = "crates/gpui-table-prototyping-core", version = "0.12.0" }
+gpui-table-runtime = { default-features = false, path = "crates/gpui-table-runtime", version = "0.12.0" }
+gpui-table-schema = { path = "crates/gpui-table-schema", version = "0.12.0" }
 heck = "0.5.0"
 icu = "2.4.0"
 insta = "1.49.0"
 inventory = "0.3.25"
-iso-types = { default-features = false, features = [ "fluent", "locales" ], version = "0.2.0" }
+iso-types = { default-features = false, features = [ "fluent", "locales" ], version = "0.3.0" }
 jiff = { features = [ "serde" ], version = "1.1.1" }
-koruma = "0.14.0"
-koruma-collection = "0.14.0"
-koruma-derive-core = "0.14.0"
+koruma = "0.15.0"
+koruma-collection = "0.15.0"
+koruma-derive-core = "0.15.0"
 prettyplease = "0.3.0"
 proc-macro-crate = "3.5.0"
 proc-macro2 = "1.0.107"

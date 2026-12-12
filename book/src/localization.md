@@ -5,14 +5,14 @@ labels use the application's typed `es-fluent` resources. The application must
 own and link those resources; `gpui-table-component` only supplies resources
 for its built-in controls.
 
-Use the published gpui-table 0.11 line and GPUI Kit 0.12:
+Use gpui-table 0.12 with GPUI Kit 0.12.
 
 ```toml
 [dependencies]
 gpui-kit = "0.12.0"
-gpui-table = { version = "0.11", features = ["fluent"] }
-gpui-table-component = "0.11"
-es-fluent = "0.22.0"
+gpui-table = { version = "0.12", features = ["fluent"] }
+gpui-table-component = "0.12"
+es-fluent = "=0.23.0"
 ```
 
 ## Derive localized labels
