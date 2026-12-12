@@ -28,10 +28,8 @@ fn ui_compile_fail() {
     t.pass("tests/ui/koruma_domain_validation_without_mcp.rs");
     #[cfg(not(feature = "mcp"))]
     t.compile_fail("tests/ui/mcp_requires_feature.rs");
-    #[cfg(all(feature = "mcp", feature = "jiff", feature = "rust_decimal"))]
+    #[cfg(feature = "mcp")]
     t.compile_fail("tests/ui/mcp_filter_shape_requires_decode.rs");
-    #[cfg(all(feature = "mcp", not(feature = "jiff"), not(feature = "rust_decimal")))]
-    t.compile_fail("tests/ui/mcp_filter_shape_requires_decode_minimal.rs");
     t.compile_fail("tests/ui/invalid_fixed_value.rs");
     t.compile_fail("tests/ui/invalid_duplicate_style.rs");
     t.compile_fail("tests/ui/invalid_skip_style.rs");

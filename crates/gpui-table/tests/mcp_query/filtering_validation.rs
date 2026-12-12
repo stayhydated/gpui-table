@@ -13,17 +13,17 @@ fn local_rows_registry_filters_and_pages_rows() {
         .row_source(user_rows)
         .expect("tool should register");
 
-    let result = server.call_tool(
-        &UserRow::descriptor().tool_name(),
-        Some(json!({
-            "name": "ann",
-            "status": ["Active"],
-            "age": { "min": "18", "max": 30 },
-            "created_on": { "min": "2026-01-01", "max": "2026-12-31" },
-            "limit": 10,
-            "offset": 0
-        })),
-    );
+    let mut args = json!({
+        "name": "ann",
+        "status": ["Active"],
+        "age": { "min": "18", "max": 30 },
+        "limit": 10,
+        "offset": 0
+    });
+    if cfg!(feature = "jiff") {
+        args["created_on"] = json!({ "min": "2026-01-01", "max": "2026-12-31" });
+    }
+    let result = server.call_tool(&UserRow::descriptor().tool_name(), Some(args));
 
     assert_eq!(result.is_error, Some(false));
     let content = result.structured_content.expect("structured result");
