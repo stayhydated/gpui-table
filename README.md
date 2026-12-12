@@ -10,6 +10,8 @@
 from Rust row types for GPUI application developers. It generates column
 metadata and delegates, with opt-in typed filters, incremental loading,
 localization, registry metadata, ordered sorting, source-resolved calculated keys, and MCP query tools.
+For expensive calculated keys, [cache each result for one sort](book/src/ordering.md#resolve-application-owned-columns)
+with `ResolvedSortColumn::new_cached`.
 
 GPUI Table 0.11 requires Rust 1.100 or newer. Generated UI code
 uses `gpui-kit` directly, so applications must expose it as a direct dependency.

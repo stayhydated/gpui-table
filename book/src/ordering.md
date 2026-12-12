@@ -154,6 +154,15 @@ identity tie-breaking and atomic error handling. `ResolvedSortColumns` also
 provides complete-source `sorted_indices`, `sort_indices` and `sort_rows` for
 application query owners.
 
+For an expensive deterministic calculation such as lowercasing a label, use
+`ResolvedSortColumn::new_cached(key, extract)` with `Key: PartialOrd + 'static`.
+Each active cached clause extracts once per selected position, including
+repeated indices and secondary keys. The sort holds one `Option<Key>` per
+position plus any data the key owns. It drops those values on success or
+failure. A refresh computes fresh keys. The cache does not supply cell values.
+Keep `new` for cheap calculations like `scaled_score`, borrowed keys, or
+memory-constrained sources.
+
 Use `runtime::set_table_resolved_sort_columns(table, columns, cx)` for a generated
 table state. It preserves selection by stable row identity. Context replacement
 checks the current order, source capability restriction and visible values before
