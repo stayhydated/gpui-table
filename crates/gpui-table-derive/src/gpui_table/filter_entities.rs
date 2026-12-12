@@ -247,7 +247,7 @@ pub(super) fn generate_filter_entities(
         "Build filters and wire them directly into a generated table delegate for client-side filtering.\n\nOn each filter change this reads `{filter_values_name}`, calls `table.delegate_mut().set_filter_values(...)`, and notifies the table so generated `Matchable` logic re-runs against the in-memory rows. Callbacks retain weak entity handles and ignore a closed table."
     );
     let build_for_table_loader_doc = format!(
-        "Build filters and wire them into a generated table delegate that uses `TableDataLoader` for server-side loading.\n\nOn each filter change this reads `{filter_values_name}`, stores it with `set_filter_values(...)`, resets paging state, and calls `load_data(...)`. Inside your loader implementation, inspect those generated wrapper fields and serialize them with `gpui_table_component::QueryFilterValue::to_query_string()` when the wrapped type supports it."
+        "Build filters and wire them into a generated table delegate that uses `TableDataLoader` for server-side loading.\n\nOn each filter change this reads `{filter_values_name}`, stores it with `set_filter_values(...)`, resets paging state, and calls `load_data(...)`. Each reload restores selection for records that remain visible and clears it for removed rows. Inside your loader implementation, inspect those generated wrapper fields and serialize them with `gpui_table_component::QueryFilterValue::to_query_string()` when the wrapped type supports it."
     );
     let build_for_table_loader_with_doc = format!(
         "Same as `build_for_table_loader(...)`, but lets callers customize delegate state just before each `load_data(...)` call. Callbacks retain weak filter and table handles.\n\nThe optional `before_reload` hook runs before every reload, including the initial one. This is useful when `{filter_values_name}` changes should also clear cached rows, paging cursors, or other delegate-owned request state."
@@ -396,6 +396,7 @@ pub(super) fn generate_filter_entities(
 
                         if let Some(values) = next_values {
                             let _ = table_for_change.update(cx, |table, cx| {
+                                let selection = gpui_table::runtime::TableRowSelection::capture(table);
                                 let delegate = table.delegate_mut();
                                 delegate.set_filter_values(values);
 
@@ -405,6 +406,7 @@ pub(super) fn generate_filter_entities(
 
                                 use gpui_table::runtime::TableDataLoader as _;
                                 delegate.load_data(window, cx);
+                                selection.restore(table, cx);
                                 cx.notify();
                             });
                         }
@@ -417,6 +419,7 @@ pub(super) fn generate_filter_entities(
 
                 let initial_values = filters.read_values(cx);
                 table.update(cx, |table, cx| {
+                    let selection = gpui_table::runtime::TableRowSelection::capture(table);
                     let delegate = table.delegate_mut();
                     delegate.set_filter_values(initial_values);
 
@@ -426,6 +429,7 @@ pub(super) fn generate_filter_entities(
 
                     use gpui_table::runtime::TableDataLoader as _;
                     delegate.load_data(window, cx);
+                    selection.restore(table, cx);
                     cx.notify();
                 });
 

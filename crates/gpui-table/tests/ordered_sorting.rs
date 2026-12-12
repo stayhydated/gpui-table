@@ -785,10 +785,24 @@ fn filtered_replacement_retains_record_and_presentation_column_identity(
         retained_column.clone().restore(table, cx);
         assert_eq!(table.selection(), TableSelection::Column(native + 1));
         assert!(selection::selected_rows(table).is_empty());
+        // Removing a cell's column starts a new range at the cell's row.
+        selection::select_row(table, 2, gpui_kit::Modifiers::none(), cx);
         table.set_selected_cell(0, native + 1, cx);
         let retained_cell = TableRowSelection::capture(table);
         set_table_resolved_columns(table, vec![presentation("resolved_score")], cx).unwrap();
         assert_eq!(table.selection(), TableSelection::Row(0));
+        assert_eq!(selection::row_selection_cursor(table), Some(0));
+        assert_eq!(selection::row_selection_anchor(table), Some(0));
+        selection::select_row(
+            table,
+            1,
+            gpui_kit::Modifiers {
+                shift: true,
+                ..gpui_kit::Modifiers::none()
+            },
+            cx,
+        );
+        assert_eq!(selection::selected_rows(table), [0, 1]);
         selection::clear_selection(table, cx);
         retained_cell.restore(table, cx);
         assert_eq!(table.selection(), TableSelection::Row(0));
@@ -911,6 +925,51 @@ fn enabling_multi_row_selection_keeps_the_current_record(cx: &mut gpui_kit::Test
         selection::select_row(table, 2, Modifiers::secondary_key(cx), cx);
         selection::enable_row_selection(table);
         assert_eq!(selection::selected_rows(table), [1, 2]);
+    });
+}
+
+#[gpui_kit::test]
+fn native_row_changes_supersede_stale_multi_row_selection(cx: &mut gpui_kit::TestAppContext) {
+    use gpui_kit::component::table::TableSelection;
+    use gpui_kit::{AppContext as _, Empty, Modifiers};
+    use gpui_table::runtime::{TableRowSelection, selection, set_table_ordering};
+
+    cx.update(gpui_kit::init);
+    let window = cx.add_window(|_, _| Empty);
+    let table = window
+        .update(cx, |_, window, cx| {
+            cx.new(|cx| {
+                selection::new_multi_row_table(RecordTableDelegate::new(records()), window, cx)
+            })
+        })
+        .unwrap();
+    table.update(cx, |table, cx| {
+        table.set_selected_row(0, cx);
+        set_table_ordering(table, order(), cx).unwrap();
+        assert_eq!(table.selection(), TableSelection::Row(1));
+        assert_eq!(selection::selected_rows(table), [1]);
+
+        selection::select_row(table, 2, Modifiers::secondary_key(cx), cx);
+        assert_eq!(selection::selected_rows(table), [1, 2]);
+        table.set_selected_row(0, cx);
+        assert_eq!(TableRowSelection::capture(table).row_ids(), [1]);
+        set_table_ordering(table, SortOrder::default(), cx).unwrap();
+        assert_eq!(selection::selected_rows(table), [2]);
+        assert_eq!(selection::row_selection_cursor(table), Some(2));
+        assert_eq!(selection::row_selection_anchor(table), Some(2));
+
+        table.clear_selection(cx);
+        assert!(selection::selected_rows(table).is_empty());
+        set_table_ordering(table, order(), cx).unwrap();
+        assert_eq!(selection::row_selection_cursor(table), None);
+        assert_eq!(selection::row_selection_anchor(table), None);
+
+        selection::select_row(table, 0, Modifiers::none(), cx);
+        selection::select_row(table, 0, Modifiers::secondary_key(cx), cx);
+        assert!(selection::selected_rows(table).is_empty());
+        table.set_selected_row(0, cx);
+        set_table_ordering(table, SortOrder::default(), cx).unwrap();
+        assert_eq!(selection::selected_rows(table), [2]);
     });
 }
 

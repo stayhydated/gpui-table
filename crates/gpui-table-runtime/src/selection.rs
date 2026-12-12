@@ -12,6 +12,7 @@ use gpui_kit::{
 #[derive(Clone, Default)]
 pub struct RowSelectionState {
     enabled: bool,
+    native_modifier_clicks: bool,
     rows: Vec<usize>,
     cursor: Option<usize>,
     anchor: Option<usize>,
@@ -34,6 +35,7 @@ pub fn new_multi_row_table<D: OrderedTableDelegate>(
 ) -> TableState<D> {
     if let Some(selection) = delegate.row_selection_mut() {
         selection.enabled = true;
+        selection.native_modifier_clicks = false;
     }
     TableState::new(delegate, window, cx).select_on_modifier_click(false)
 }
@@ -46,18 +48,42 @@ pub fn enable_row_selection<D: OrderedTableDelegate>(table: &mut TableState<D>) 
         && !state.enabled
     {
         state.enabled = true;
+        // GPUI's select_on_modifier_click setting is only available at construction.
+        state.native_modifier_clicks = true;
         state.rows = selected.into_iter().collect();
         state.cursor = selected;
         state.anchor = selected;
     }
 }
 
-pub fn selected_rows<D: OrderedTableDelegate>(table: &TableState<D>) -> Vec<usize> {
-    if let Some(state) = table
+fn primary_row(rows: &[usize], cursor: Option<usize>) -> Option<usize> {
+    cursor
+        .filter(|row| rows.binary_search(row).is_ok())
+        .or_else(|| rows.first().copied())
+}
+
+fn current_row_selection<D: OrderedTableDelegate>(
+    table: &TableState<D>,
+) -> Option<&RowSelectionState> {
+    let state = table
         .delegate()
         .row_selection()
-        .filter(|state| state.enabled)
-    {
+        .filter(|state| state.enabled)?;
+    // A native setter can replace the selection without updating the delegate.
+    // On tables enabled in place GPUI can also select the just-toggled cursor.
+    let matches_native = match table.selection() {
+        TableSelection::Row(row) => {
+            (state.native_modifier_clicks && state.cursor == Some(row))
+                || primary_row(&state.rows, state.cursor) == Some(row)
+        },
+        TableSelection::None => state.rows.is_empty(),
+        TableSelection::Cell(..) | TableSelection::Column(_) => false,
+    };
+    matches_native.then_some(state)
+}
+
+pub fn selected_rows<D: OrderedTableDelegate>(table: &TableState<D>) -> Vec<usize> {
+    if let Some(state) = current_row_selection(table) {
         return state.rows.clone();
     }
     table.selected_row().into_iter().collect()
@@ -75,18 +101,12 @@ pub fn preserves_unavailable_rows<D: OrderedTableDelegate>(table: &TableState<D>
         .is_some_and(|state| state.preserve_unavailable)
 }
 pub fn row_selection_cursor<D: OrderedTableDelegate>(table: &TableState<D>) -> Option<usize> {
-    table
-        .delegate()
-        .row_selection()
-        .filter(|state| state.enabled)
+    current_row_selection(table)
         .and_then(|state| state.cursor)
         .or(table.selected_row())
 }
 pub fn row_selection_anchor<D: OrderedTableDelegate>(table: &TableState<D>) -> Option<usize> {
-    table
-        .delegate()
-        .row_selection()
-        .filter(|state| state.enabled)
+    current_row_selection(table)
         .and_then(|state| state.anchor)
         .or(table.selected_row())
 }
@@ -105,9 +125,7 @@ pub fn restore_rows<D: OrderedTableDelegate>(
     let cursor = cursor
         .filter(|row| *row < count)
         .or_else(|| rows.first().copied());
-    let primary = cursor
-        .filter(|row| rows.contains(row))
-        .or_else(|| rows.first().copied());
+    let primary = primary_row(&rows, cursor);
     if let Some(state) = table.delegate_mut().row_selection_mut() {
         state.rows = rows;
         state.cursor = cursor;

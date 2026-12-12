@@ -17,7 +17,9 @@ tables should normally use the [`gpui-table`][facade] facade.
 
 `TableRowSelection` captures row and cell identities. Inspect `row_ids()` to
 retain a complete paged selection until its records become visible again.
-Use an explicit `row_id` when source positions can change.
+Use an explicit `row_id` when source positions can change. The generated
+delegate exposes the ID type publicly, so declare custom ID types with `pub`.
+The row's ID field can stay private.
 
 `ResolvedOrderedTableDelegate` retains typed executable keys. Apply replacements
 with `set_table_resolved_sort_columns` to preserve row or cell selection.

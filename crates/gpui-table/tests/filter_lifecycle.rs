@@ -10,6 +10,107 @@ struct Record {
     name: String,
 }
 
+fn rows() -> Vec<Record> {
+    vec![
+        Record {
+            id: 1,
+            name: "alpha".into(),
+        },
+        Record {
+            id: 2,
+            name: "beta".into(),
+        },
+    ]
+}
+
+#[gpui_kit::test]
+fn loader_reloads_reconcile_selection_with_the_remaining_records(cx: &mut TestAppContext) {
+    use gpui_kit::Modifiers;
+    use gpui_kit::component::table::TableSelection;
+    use gpui_table::runtime::{TableRowSelection, selection};
+    use std::rc::Rc;
+
+    cx.update(gpui_kit::init);
+    cx.update(|cx| gpui_table_component::i18n::init(cx).unwrap());
+    let window = cx.add_window(|_, _| Empty);
+    let table = window
+        .update(cx, |_, window, cx| {
+            cx.new(|cx| {
+                selection::new_multi_row_table(RecordTableDelegate::new(rows()), window, cx)
+            })
+        })
+        .unwrap();
+    let select_first = |cx: &mut TestAppContext| {
+        table.update(cx, |table, cx| {
+            selection::select_row(table, 0, Modifiers::none(), cx);
+            selection::selection_revision(table)
+        })
+    };
+    let assert_cleared = |cx: &TestAppContext, revision| {
+        table.read_with(cx, |table, _| {
+            assert!(table.delegate().rows.is_empty());
+            assert_eq!(table.selection(), TableSelection::None);
+            assert!(selection::selected_rows(table).is_empty());
+            assert_eq!(selection::row_selection_cursor(table), None);
+            assert_eq!(selection::row_selection_anchor(table), None);
+            assert_eq!(selection::selection_revision(table), revision);
+        });
+    };
+
+    let revision = select_first(cx);
+    let filters = window
+        .update(cx, |_, window, cx| {
+            RecordFilterEntities::build_for_table_loader(table.clone(), window, cx)
+        })
+        .unwrap();
+    assert_cleared(cx, revision);
+
+    table.update(cx, |table, _| table.delegate_mut().rows = rows());
+    let revision = select_first(cx);
+    window
+        .update(cx, |_, window, cx| {
+            filters.apply_values(
+                RecordFilterValues {
+                    name: "beta".into(),
+                },
+                window,
+                cx,
+            );
+        })
+        .unwrap();
+    assert_cleared(cx, revision);
+
+    // A custom reload can retain records in a different order.
+    table.update(cx, |table, _| {
+        table.delegate_mut().clear_filter_values();
+        table.delegate_mut().rows = rows();
+    });
+    let revision = select_first(cx);
+    let custom = window
+        .update(cx, |_, window, cx| {
+            RecordFilterEntities::build_for_table_loader_with(
+                table.clone(),
+                Some(Rc::new(|delegate, _, _| delegate.rows.reverse())),
+                window,
+                cx,
+            )
+        })
+        .unwrap();
+    table.read_with(cx, |table, _| {
+        assert_eq!(table.selection(), TableSelection::Row(1));
+        assert_eq!(TableRowSelection::capture(table).row_ids(), [1]);
+        assert_eq!(selection::row_selection_anchor(table), Some(1));
+    });
+    window
+        .update(cx, |_, window, cx| custom.reset_filters(window, cx))
+        .unwrap();
+    table.read_with(cx, |table, _| {
+        assert_eq!(table.selection(), TableSelection::Row(0));
+        assert_eq!(TableRowSelection::capture(table).row_ids(), [1]);
+        assert_eq!(selection::selection_revision(table), revision);
+    });
+}
+
 #[gpui_kit::test]
 fn generated_filter_builders_release_entities_and_ignore_closed_tables(cx: &mut TestAppContext) {
     cx.update(gpui_kit::init);
@@ -18,22 +119,8 @@ fn generated_filter_builders_release_entities_and_ignore_closed_tables(cx: &mut 
     for loader in [false, true] {
         let (table, filters) = window
             .update(cx, |_, window, cx| {
-                let table = cx.new(|cx| {
-                    TableState::new(
-                        RecordTableDelegate::new(vec![
-                            Record {
-                                id: 1,
-                                name: "alpha".into(),
-                            },
-                            Record {
-                                id: 2,
-                                name: "beta".into(),
-                            },
-                        ]),
-                        window,
-                        cx,
-                    )
-                });
+                let table =
+                    cx.new(|cx| TableState::new(RecordTableDelegate::new(rows()), window, cx));
                 let filters = if loader {
                     RecordFilterEntities::build_for_table_loader(table.clone(), window, cx)
                 } else {
