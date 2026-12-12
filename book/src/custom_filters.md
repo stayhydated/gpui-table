@@ -65,8 +65,18 @@ struct Account {
 `TextFilterAdapter` supports `T` and
 `Option<T>` when `T: TextFilterField`. The number and date
 adapters follow the same pattern with `NumberRangeFilterField` and
-`DateRangeFilterField`, subject to their feature flags. On the development
-branch a date adapter returns a `jiff::civil::Date` from `to_filter_date`.
+`DateRangeFilterField`, subject to their feature flags. A date adapter
+returns a `jiff::civil::Date` from `to_filter_date`.
+
+Inactive ranges skip conversion. Active number ranges exclude non-finite
+floats and values that cannot convert to a decimal. Active date ranges
+exclude SpacetimeDB timestamps outside Jiff’s supported range. These rules
+also apply to values inside `Some`.
+
+For a domain type with a fallible conversion, override
+`try_to_filter_decimal` or `try_to_filter_date` and return `None` when
+conversion fails. The default implementation calls your existing
+`to_filter_decimal` or `to_filter_date` method.
 
 ## Adapt an existing shape
 

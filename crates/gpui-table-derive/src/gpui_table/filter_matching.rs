@@ -7,6 +7,7 @@ use syn::Ident;
 pub(super) fn generate_matches_filters_method(
     struct_name: &Ident,
     filter_fields: &[FilterFieldMeta],
+    empty_visibility: Option<&syn::Visibility>,
 ) -> proc_macro2::TokenStream {
     if filter_fields.is_empty() {
         let filter_values_name =
@@ -14,7 +15,7 @@ pub(super) fn generate_matches_filters_method(
 
         return quote! {
             #[derive(Clone, Copy, Default)]
-            struct #filter_values_name;
+            #empty_visibility struct #filter_values_name;
 
             impl gpui_table::core::filter::Matchable<#filter_values_name> for #struct_name {
                 fn matches_filters(&self, _filters: &#filter_values_name) -> bool {

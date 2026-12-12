@@ -8,7 +8,7 @@ generated table code: row metadata and rendering, cell rendering, loading, filte
 shapes, selection-preserving ordering, and generic helpers for generated filter collections in the
 [`gpui-table`][project] ecosystem.
 
-Requires Rust 1.100 or newer. Uses `gpui-kit` 0.11.0.
+Requires Rust 1.100 or newer. Uses `gpui-kit` 0.12.0.
 
 Depend on this crate directly when writing reusable integrations over
 [`TableCell`][cell], `TableRowMeta`, `TableLoader`,
@@ -17,7 +17,9 @@ tables should normally use the [`gpui-table`][facade] facade.
 
 `TableRowSelection` captures row and cell identities. Inspect `row_ids()` to
 retain a complete paged selection until its records become visible again.
-Use an explicit `row_id` when source positions can change.
+Use an explicit `row_id` when source positions can change. The generated
+delegate exposes the ID type publicly, so declare custom ID types with `pub`.
+The row's ID field can stay private.
 
 `ResolvedOrderedTableDelegate` retains typed executable keys. Apply replacements
 with `set_table_resolved_sort_columns` to preserve row or cell selection.
@@ -35,6 +37,10 @@ range anchors, cursors, and input revisions. Pointer modifiers, keyboard ranges,
 Select All, Escape, and ordering restoration use the same state. Explicit input
 uses `selection::select_row` or `selection::clear_selection`; source refreshes
 restore a `TableRowSelection` snapshot without incrementing its input revision.
+To enable multiple selection on an existing table, call
+`selection::enable_row_selection`. It keeps the current row selected.
+When deleting a record, call `remove_row_id` on the snapshot before restoring
+it so the next row does not inherit the deleted record’s selection.
 
 `text_cell` renders formatted text with a readable accessibility representation.
 Built-in cells and derived text formatters use it automatically.

@@ -8,20 +8,24 @@ error[E0277]: table filter shape `NumberRangeFilter` does not support field valu
   = help: `NumberRangeFilter` implements trait `GpuiTableFilterShapeFor<Field>`:
             GpuiTableFilterShapeFor<f32>
             GpuiTableFilterShapeFor<f64>
-            GpuiTableFilterShapeFor<gpui_table::__deps::rust_decimal::decimal::Decimal>
+            GpuiTableFilterShapeFor<gpui_table::__deps::rust_decimal::Decimal>
             GpuiTableFilterShapeFor<i16>
             GpuiTableFilterShapeFor<i32>
             GpuiTableFilterShapeFor<i64>
             GpuiTableFilterShapeFor<i8>
             GpuiTableFilterShapeFor<isize>
+            GpuiTableFilterShapeFor<spacetimedb_sats::time_duration::TimeDuration>
+            GpuiTableFilterShapeFor<spacetimedb_sats::timestamp::Timestamp>
             GpuiTableFilterShapeFor<std::option::Option<f32>>
             GpuiTableFilterShapeFor<std::option::Option<f64>>
-            GpuiTableFilterShapeFor<std::option::Option<gpui_table::__deps::rust_decimal::decimal::Decimal>>
+            GpuiTableFilterShapeFor<std::option::Option<gpui_table::__deps::rust_decimal::Decimal>>
             GpuiTableFilterShapeFor<std::option::Option<i16>>
             GpuiTableFilterShapeFor<std::option::Option<i32>>
             GpuiTableFilterShapeFor<std::option::Option<i64>>
             GpuiTableFilterShapeFor<std::option::Option<i8>>
             GpuiTableFilterShapeFor<std::option::Option<isize>>
+            GpuiTableFilterShapeFor<std::option::Option<spacetimedb_sats::time_duration::TimeDuration>>
+            GpuiTableFilterShapeFor<std::option::Option<spacetimedb_sats::timestamp::Timestamp>>
             GpuiTableFilterShapeFor<std::option::Option<u16>>
             GpuiTableFilterShapeFor<std::option::Option<u32>>
             GpuiTableFilterShapeFor<std::option::Option<u64>>
@@ -48,20 +52,24 @@ error[E0277]: table filter shape `NumberRangeFilter` does not support field valu
   = help: `NumberRangeFilter` implements trait `GpuiTableFilterShapeFor<Field>`:
             GpuiTableFilterShapeFor<f32>
             GpuiTableFilterShapeFor<f64>
-            GpuiTableFilterShapeFor<gpui_table::__deps::rust_decimal::decimal::Decimal>
+            GpuiTableFilterShapeFor<gpui_table::__deps::rust_decimal::Decimal>
             GpuiTableFilterShapeFor<i16>
             GpuiTableFilterShapeFor<i32>
             GpuiTableFilterShapeFor<i64>
             GpuiTableFilterShapeFor<i8>
             GpuiTableFilterShapeFor<isize>
+            GpuiTableFilterShapeFor<spacetimedb_sats::time_duration::TimeDuration>
+            GpuiTableFilterShapeFor<spacetimedb_sats::timestamp::Timestamp>
             GpuiTableFilterShapeFor<std::option::Option<f32>>
             GpuiTableFilterShapeFor<std::option::Option<f64>>
-            GpuiTableFilterShapeFor<std::option::Option<gpui_table::__deps::rust_decimal::decimal::Decimal>>
+            GpuiTableFilterShapeFor<std::option::Option<gpui_table::__deps::rust_decimal::Decimal>>
             GpuiTableFilterShapeFor<std::option::Option<i16>>
             GpuiTableFilterShapeFor<std::option::Option<i32>>
             GpuiTableFilterShapeFor<std::option::Option<i64>>
             GpuiTableFilterShapeFor<std::option::Option<i8>>
             GpuiTableFilterShapeFor<std::option::Option<isize>>
+            GpuiTableFilterShapeFor<std::option::Option<spacetimedb_sats::time_duration::TimeDuration>>
+            GpuiTableFilterShapeFor<std::option::Option<spacetimedb_sats::timestamp::Timestamp>>
             GpuiTableFilterShapeFor<std::option::Option<u16>>
             GpuiTableFilterShapeFor<std::option::Option<u32>>
             GpuiTableFilterShapeFor<std::option::Option<u64>>

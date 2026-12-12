@@ -8,6 +8,7 @@ use gpui_table::{
     Filterable, GpuiTable, GpuiTableFilterShape, TableCell,
     mcp::{McpServer, serde_json::json},
 };
+#[cfg(feature = "jiff")]
 use jiff::civil::Date as CivilDate;
 use koruma::NewtypeTryFromInner as _;
 use koruma_collection::collection::LenValidation;
@@ -55,6 +56,7 @@ struct UserRow {
     #[gpui_table(filter(gpui_table_component::NumberRangeFilter))]
     age: u8,
 
+    #[cfg(feature = "jiff")]
     #[gpui_table(filter(gpui_table_component::DateRangeFilter))]
     created_on: CivilDate,
 }
@@ -69,7 +71,7 @@ struct UserRow {
         description = "Exercise pagination-only MCP behavior."
     )
 )]
-struct NoFilterQueryRow {
+pub struct NoFilterQueryRow {
     name: String,
 }
 
@@ -175,18 +177,21 @@ fn user_rows() -> Result<Vec<UserRow>, String> {
             name: "Ann".to_string(),
             status: UserStatus::Active,
             age: 24,
+            #[cfg(feature = "jiff")]
             created_on: date(2026, 6, 1),
         },
         UserRow {
             name: "Annie".to_string(),
             status: UserStatus::Active,
             age: 34,
+            #[cfg(feature = "jiff")]
             created_on: date(2026, 5, 20),
         },
         UserRow {
             name: "Bea".to_string(),
             status: UserStatus::Blocked,
             age: 41,
+            #[cfg(feature = "jiff")]
             created_on: date(2025, 12, 15),
         },
     ])
@@ -230,6 +235,7 @@ fn newtype_validated_filter_rows() -> Result<Vec<NewtypeValidatedFilterRow>, Str
     }])
 }
 
+#[cfg(feature = "jiff")]
 fn date(year: i16, month: i8, day: i8) -> CivilDate {
     CivilDate::new(year, month, day).expect("test date should be valid")
 }

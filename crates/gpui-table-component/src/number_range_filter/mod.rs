@@ -307,7 +307,7 @@ impl NumberRangeFilter {
         model::step_amount(self.step_size, self.range_min, self.range_max)
     }
 
-    fn step_bound(&mut self, bound: BoundInput, action: &StepAction, cx: &mut Context<Self>) {
+    fn stepped_bound(&self, bound: BoundInput, action: StepAction) -> Decimal {
         let fallback = match bound {
             BoundInput::Min => self.range_min,
             BoundInput::Max => self.range_max,
@@ -319,18 +319,13 @@ impl NumberRangeFilter {
         let explicit_range = self
             .range_is_explicit
             .then_some((self.range_min, self.range_max));
-        let next = model::stepped_value(
+        model::stepped_value(
             self.bound_value(bound),
             fallback,
             self.step_amount(),
             direction,
             explicit_range,
-        );
-
-        self.set_bound_value(bound, Some(next));
-        self.recompute_dynamic_range_from_values();
-        self.last_changed = Self::last_changed_for(bound);
-        self.schedule_debounced_apply(cx);
+        )
     }
 
     fn sync_slider_state(&self, slider: &Entity<SliderState>, cx: &mut Context<Self>) {
@@ -345,81 +340,65 @@ impl NumberRangeFilter {
         });
     }
 
+    fn create_bound_input(
+        &mut self,
+        bound: BoundInput,
+        placeholder: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Entity<InputState> {
+        let value = self
+            .bound_value(bound)
+            .map(format_decimal)
+            .unwrap_or_default();
+        let input = cx.new(|cx| {
+            let mut state = InputState::new(window, cx)
+                .placeholder(placeholder)
+                .default_value(value)
+                .clean_on_escape();
+            // Let our decimal step handler own both buttons and arrow keys.
+            state.set_step(None, window, cx);
+            state
+        });
+        self._subscriptions.push(cx.subscribe(
+            &input,
+            move |this, state, event: &InputEvent, cx| {
+                if let InputEvent::Change = event {
+                    let text = state.read(cx).value();
+                    this.update_bound_from_text(bound, &text, cx);
+                }
+            },
+        ));
+        self._subscriptions.push(cx.subscribe_in(
+            &input,
+            window,
+            move |this, state, event: &NumberInputEvent, window, cx| {
+                let NumberInputEvent::Step(action) = event;
+                let next = format_decimal(this.stepped_bound(bound, *action));
+                // Preserve undo history and use the same Change path as typing.
+                state.update(cx, |state, cx| {
+                    if state.value() != next {
+                        state.replace_all(next, window, cx);
+                    }
+                });
+            },
+        ));
+        input
+    }
+
     fn ensure_inputs(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.min_input.is_none() {
-            let min_val = self.min.map(format_decimal).unwrap_or_default();
-            let min_placeholder = Self::min_placeholder_text(cx);
-            let initial_min_placeholder = min_placeholder.clone();
-
-            let input = cx.new(|cx| {
-                InputState::new(window, cx)
-                    .placeholder(initial_min_placeholder)
-                    .default_value(min_val)
-                    .clean_on_escape()
-            });
-
-            // Subscribe to input text changes
-            let sub1 = cx.subscribe(
-                &input,
-                move |this: &mut Self, state, event: &InputEvent, cx| {
-                    if let InputEvent::Change = event {
-                        let text = state.read(cx).value().to_string();
-                        this.update_bound_from_text(BoundInput::Min, &text, cx);
-                    }
-                },
-            );
-
-            // Subscribe to step actions
-            let sub2 = cx.subscribe(
-                &input,
-                move |this: &mut Self, _state, event: &NumberInputEvent, cx| {
-                    let NumberInputEvent::Step(action) = event;
-                    this.step_bound(BoundInput::Min, action, cx);
-                },
-            );
-
-            self._subscriptions.push(sub1);
-            self._subscriptions.push(sub2);
-            self.min_input = Some(input);
-            self.last_min_placeholder = Some(min_placeholder);
+            let placeholder = Self::min_placeholder_text(cx);
+            self.min_input =
+                Some(self.create_bound_input(BoundInput::Min, placeholder.clone(), window, cx));
+            self.last_min_placeholder = Some(placeholder);
         }
 
         if self.max_input.is_none() {
-            let max_val = self.max.map(format_decimal).unwrap_or_default();
-            let max_placeholder = Self::max_placeholder_text(cx);
-            let initial_max_placeholder = max_placeholder.clone();
-
-            let input = cx.new(|cx| {
-                InputState::new(window, cx)
-                    .placeholder(initial_max_placeholder)
-                    .default_value(max_val)
-                    .clean_on_escape()
-            });
-
-            // Subscribe to input text changes
-            let sub1 = cx.subscribe(
-                &input,
-                move |this: &mut Self, state, event: &InputEvent, cx| {
-                    if let InputEvent::Change = event {
-                        let text = state.read(cx).value().to_string();
-                        this.update_bound_from_text(BoundInput::Max, &text, cx);
-                    }
-                },
-            );
-
-            // Subscribe to step actions
-            let sub2 = cx.subscribe(
-                &input,
-                move |this: &mut Self, _state, event: &NumberInputEvent, cx| {
-                    let NumberInputEvent::Step(action) = event;
-                    this.step_bound(BoundInput::Max, action, cx);
-                },
-            );
-
-            self._subscriptions.push(sub1);
-            self._subscriptions.push(sub2);
-            self.max_input = Some(input);
-            self.last_max_placeholder = Some(max_placeholder);
+            let placeholder = Self::max_placeholder_text(cx);
+            self.max_input =
+                Some(self.create_bound_input(BoundInput::Max, placeholder.clone(), window, cx));
+            self.last_max_placeholder = Some(placeholder);
         }
 
         if self.slider_state.is_none() {
@@ -456,7 +435,8 @@ impl NumberRangeFilter {
     }
 
     fn schedule_debounced_apply(&mut self, cx: &mut Context<Self>) {
-        // Cancel any pending debounce task and schedule a new one
+        // The previous timer may already have fired without a render.
+        self.pending_apply = false;
         self._debounce_task = Some(cx.spawn(async move |view, cx| {
             cx.background_executor()
                 .timer(Duration::from_millis(DEBOUNCE_MS))
@@ -471,26 +451,19 @@ impl NumberRangeFilter {
         cx.notify();
     }
 
+    fn sync_bound_inputs(&self, window: &mut Window, cx: &mut Context<Self>) {
+        for (input, value) in [(&self.min_input, self.min), (&self.max_input, self.max)] {
+            if let Some(input) = input {
+                input.update(cx, |state, cx| {
+                    state.set_value(value.map(format_decimal).unwrap_or_default(), window, cx);
+                });
+            }
+        }
+    }
+
     fn sync_components(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         match self.last_changed {
-            LastChanged::Slider => {
-                // Slider changed - update input values
-                if let Some(min_input) = &self.min_input
-                    && let Some(min) = self.min
-                {
-                    min_input.update(cx, |state, cx| {
-                        state.set_value(format_decimal(min), window, cx);
-                    });
-                }
-
-                if let Some(max_input) = &self.max_input
-                    && let Some(max) = self.max
-                {
-                    max_input.update(cx, |state, cx| {
-                        state.set_value(format_decimal(max), window, cx);
-                    });
-                }
-            },
+            LastChanged::Slider => self.sync_bound_inputs(window, cx),
             LastChanged::MinInput | LastChanged::MaxInput => {
                 // Input changed - update slider
                 if let Some(slider) = &self.slider_state {
@@ -503,34 +476,10 @@ impl NumberRangeFilter {
     }
 
     fn reset_inner(&mut self, notify_change: bool, window: &mut Window, cx: &mut Context<Self>) {
-        self.min = None;
-        self.max = None;
-        self.recompute_dynamic_range_from_values();
-        self.pending_apply = false;
-        self._debounce_task = None;
-
-        if let Some(input) = &self.min_input {
-            input.update(cx, |state, cx| {
-                state.set_value("", window, cx);
-            });
-        }
-        if let Some(input) = &self.max_input {
-            input.update(cx, |state, cx| {
-                state.set_value("", window, cx);
-            });
-        }
-        // Reset slider to full range
-        if let Some(slider) = &self.slider_state {
-            self.sync_slider_state(slider, cx);
-        }
-
+        self.set_silent((None, None), window, cx);
         if notify_change {
-            // Reset applies immediately (no debounce for clear action)
             (self.on_change)((None, None), window, cx);
         }
-
-        self.last_changed = LastChanged::None;
-        cx.notify();
     }
 
     fn clear(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -542,8 +491,10 @@ impl NumberRangeFilter {
     }
 
     /// Apply the current filter value via callback.
-    /// Call this from parent when you want to trigger the on_change.
+    /// Applying immediately cancels any scheduled callback for the same edit.
     pub fn apply(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.pending_apply = false;
+        self._debounce_task = None;
         (self.on_change)((self.min, self.max), window, cx);
     }
 
@@ -569,8 +520,11 @@ impl NumberRangeFilter {
         self.recompute_dynamic_range_from_values();
         self.pending_apply = false;
         self._debounce_task = None;
-        self.last_changed = LastChanged::Slider;
-        self.sync_components(window, cx);
+        self.last_changed = LastChanged::None;
+        self.sync_bound_inputs(window, cx);
+        if let Some(slider) = &self.slider_state {
+            self.sync_slider_state(slider, cx);
+        }
         cx.notify();
     }
 
@@ -706,6 +660,221 @@ mod tests {
             assert_eq!(filter.format_range(), "");
             assert!(!filter.has_value());
         });
+    }
+
+    #[gpui_kit::test]
+    fn silent_replacement_updates_both_bound_inputs_and_slider(cx: &mut TestAppContext) {
+        cx.update(gpui_kit::component::init);
+        cx.update(|cx| crate::i18n::init(cx).unwrap());
+        let filter = cx.update(|cx| {
+            NumberRangeFilter::new(
+                "Amount",
+                (Some(Decimal::TEN), Some(Decimal::from(20))),
+                |_, _, _| panic!("silent replacement emitted a change"),
+                cx,
+            )
+        });
+        let window = cx.add_window(|_, _| Empty);
+        window
+            .update(cx, |_, window, cx| {
+                filter.update(cx, |filter, cx| {
+                    filter.ensure_inputs(window, cx);
+                    for (bounds, min, max, start, end) in [
+                        ((None, Some(Decimal::from(50))), "", "50", 0., 50.),
+                        ((Some(Decimal::from(-5)), None), "-5", "", -5., 100.),
+                        ((None, None), "", "", 0., 100.),
+                    ] {
+                        filter.set_silent(bounds, window, cx);
+                        assert_eq!(filter.value(), bounds);
+                        assert_eq!(
+                            filter.min_input.as_ref().unwrap().read(cx).value().as_ref(),
+                            min
+                        );
+                        assert_eq!(
+                            filter.max_input.as_ref().unwrap().read(cx).value().as_ref(),
+                            max
+                        );
+                        let slider = filter.slider_state.as_ref().unwrap().read(cx).value();
+                        assert_eq!((slider.start(), slider.end()), (start, end));
+                    }
+                });
+            })
+            .unwrap();
+    }
+
+    #[gpui_kit::test]
+    fn arrow_keys_step_both_bounds_by_the_configured_decimal(cx: &mut TestAppContext) {
+        use gpui_kit::{component::Root, px, size, test::TestWindowExt as _};
+        use std::time::Duration;
+
+        cx.update(gpui_kit::init);
+        cx.update(|cx| crate::i18n::init(cx).unwrap());
+        let changes = Rc::new(RefCell::new(Vec::new()));
+        let output = changes.clone();
+        let filter = cx.update(|cx| {
+            NumberRangeFilter::new(
+                "Amount",
+                (Some(Decimal::TEN), Some(Decimal::from(30))),
+                move |bounds, _, _| output.borrow_mut().push(bounds),
+                cx,
+            )
+            .step(Decimal::from(5), cx)
+        });
+        let window = cx.open_window(size(px(640.), px(480.)), |window, cx| {
+            Root::new(filter.clone(), window, cx)
+        });
+        let mut visual = VisualTestContext::from_window(window.into(), cx);
+        visual.update(|window, cx| {
+            window.render_frame(cx);
+            window.click("number-range-trigger", cx);
+        });
+        visual.run_until_parked();
+
+        for (bound, key, expected) in [(BoundInput::Min, "up", 15), (BoundInput::Max, "down", 25)] {
+            let input = visual.update(|window, cx| {
+                window.render_frame(cx);
+                let state = filter.read(cx);
+                let input = match bound {
+                    BoundInput::Min => state.min_input.clone().unwrap(),
+                    BoundInput::Max => state.max_input.clone().unwrap(),
+                };
+                input.update(cx, |state, cx| state.focus(window, cx));
+                window.render_frame(cx);
+                input
+            });
+            visual.simulate_keystrokes(key);
+            visual.update(|window, cx| {
+                window.render_frame(cx);
+                assert_eq!(input.read(cx).value().as_ref(), expected.to_string());
+                assert_eq!(
+                    filter.read(cx).bound_value(bound),
+                    Some(Decimal::from(expected))
+                );
+            });
+        }
+        assert!(changes.borrow().is_empty());
+        visual
+            .executor()
+            .advance_clock(Duration::from_millis(super::DEBOUNCE_MS + 1));
+        visual.run_until_parked();
+        visual.update(|window, cx| {
+            window.render_frame(cx);
+            let slider = filter
+                .read(cx)
+                .slider_state
+                .as_ref()
+                .unwrap()
+                .read(cx)
+                .value();
+            assert_eq!((slider.start(), slider.end()), (15., 25.));
+        });
+        assert_eq!(
+            &*changes.borrow(),
+            &[(Some(Decimal::from(15)), Some(Decimal::from(25)))]
+        );
+    }
+
+    #[gpui_kit::test]
+    fn numeric_apply_consumes_pending_edits_once(cx: &mut TestAppContext) {
+        use gpui_kit::Render as _;
+        use std::time::Duration;
+
+        cx.update(gpui_kit::component::init);
+        cx.update(|cx| crate::i18n::init(cx).unwrap());
+        let changes = Rc::new(RefCell::new(Vec::new()));
+        let output = changes.clone();
+        let filter = cx.update(|cx| {
+            NumberRangeFilter::new(
+                "Amount",
+                (None, None),
+                move |bounds, _, _| output.borrow_mut().push(bounds),
+                cx,
+            )
+        });
+        let window = cx.add_window(|_, _| Empty);
+        let input = window
+            .update(cx, |_, window, cx| {
+                filter.update(cx, |filter, cx| {
+                    filter.ensure_inputs(window, cx);
+                    filter.min_input.clone().unwrap()
+                })
+            })
+            .unwrap();
+        let edit = |cx: &mut TestAppContext, text: &'static str| {
+            window
+                .update(cx, |_, window, cx| {
+                    input.update(cx, |input, cx| input.replace_all(text, window, cx));
+                })
+                .unwrap();
+            cx.run_until_parked();
+        };
+        let expire = |cx: &mut TestAppContext| {
+            cx.executor()
+                .advance_clock(Duration::from_millis(super::DEBOUNCE_MS + 1));
+            cx.run_until_parked();
+        };
+        let render = |cx: &mut TestAppContext| {
+            window
+                .update(cx, |_, window, cx| {
+                    filter.update(cx, |filter, cx| {
+                        _ = filter.render(window, cx);
+                    });
+                })
+                .unwrap();
+        };
+
+        // Explicit apply can race either the timer or its deferred render.
+        for (text, before_render) in [("10", false), ("20", true)] {
+            edit(cx, text);
+            if before_render {
+                expire(cx);
+            }
+            window
+                .update(cx, |_, window, cx| {
+                    filter.update(cx, |filter, cx| filter.apply(window, cx));
+                })
+                .unwrap();
+            expire(cx);
+            render(cx);
+        }
+        assert_eq!(
+            &*changes.borrow(),
+            &[(Some(Decimal::TEN), None), (Some(Decimal::from(20)), None)]
+        );
+
+        edit(cx, "30");
+        window
+            .update(cx, |_, window, cx| {
+                filter.update(cx, |filter, cx| filter.reset_silent(window, cx));
+            })
+            .unwrap();
+        expire(cx);
+        render(cx);
+        edit(cx, "40");
+        expire(cx);
+        window
+            .update(cx, |_, window, cx| {
+                filter.update(cx, |filter, cx| {
+                    filter.set_silent((None, Some(Decimal::TEN)), window, cx)
+                });
+            })
+            .unwrap();
+        render(cx);
+        assert_eq!(changes.borrow().len(), 2);
+
+        // A newer edit supersedes an expired timer that hasn't rendered yet.
+        edit(cx, "4");
+        expire(cx);
+        edit(cx, "5");
+        render(cx);
+        assert_eq!(changes.borrow().len(), 2);
+        expire(cx);
+        render(cx);
+        assert_eq!(changes.borrow().len(), 3);
+        assert_eq!(
+            changes.borrow()[2],
+            (Some(Decimal::from(5)), Some(Decimal::TEN))
+        );
     }
 
     #[gpui_kit::test]

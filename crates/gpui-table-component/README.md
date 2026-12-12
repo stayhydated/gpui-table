@@ -7,12 +7,16 @@
 adapter shapes, controlled `SortEditor`, reset control, and `TableStatusBar` for applications using
 the [`gpui-table`][facade] derive workflow.
 
-Requires Rust 1.100 or newer. Uses `gpui-kit` 0.11.0.
+Requires Rust 1.100 or newer. Uses `gpui-kit` 0.12.0.
 
 Use the same components directly when the application owns the filter layout.
 
 Date filter labels use localized formatting for Jiff civil dates.
 Civil and zoned fields match by their own date; instant fields match by UTC date.
+Active ranges exclude floats that cannot convert to a decimal and SpacetimeDB
+timestamps that cannot convert to a Jiff date. Custom adapters can return
+`None` from `try_to_filter_decimal` or `try_to_filter_date` to skip a value.
+
 Initialize [`i18n::init`][i18n] after GPUI component initialization and before
 rendering filters.
 

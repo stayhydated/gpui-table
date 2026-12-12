@@ -54,7 +54,7 @@ WebAssembly), while a `jiff::ZonedDateTime` displays in its own zone. Valid
 offsets outside ICU's 18-hour range use the original Jiff representation. Date
 filters have a separate contract: civil and zoned datetimes retain their
 calendar date, and bare Jiff instants and SpacetimeDB timestamps match by UTC
-date.
+date. Active date ranges exclude timestamps outside Jiff’s supported range.
 
 Jiff civil years are limited to −9999 through 9999. A leap-second input with
 second 60 is interpreted by Jiff as second 59; it is not stored literally as

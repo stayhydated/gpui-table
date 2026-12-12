@@ -37,10 +37,14 @@ fn descriptor_input_schema_maps_filter_fields() {
         "Active"
     );
     assert_eq!(schema["properties"]["age"]["type"], "object");
-    assert_eq!(
-        schema["properties"]["created_on"]["properties"]["min"]["anyOf"][0]["format"],
-        "date"
-    );
+    if cfg!(feature = "jiff") {
+        assert_eq!(
+            schema["properties"]["created_on"]["properties"]["min"]["anyOf"][0]["format"],
+            "date"
+        );
+    } else {
+        assert!(schema["properties"].get("created_on").is_none());
+    }
 }
 
 #[test]
@@ -64,9 +68,12 @@ fn facade_mcp_json_schema_supports_fixed_tuples() {
 
 #[test]
 fn facade_mcp_json_schema_supports_feature_gated_types() {
-    let date_schema = <jiff::civil::Date as gpui_table::mcp::McpJsonSchema>::json_schema();
-    assert_eq!(date_schema["type"], "string");
-    assert_eq!(date_schema["format"], "date");
+    #[cfg(feature = "jiff")]
+    {
+        let date_schema = <jiff::civil::Date as gpui_table::mcp::McpJsonSchema>::json_schema();
+        assert_eq!(date_schema["type"], "string");
+        assert_eq!(date_schema["format"], "date");
+    }
 
     let decimal_schema = <rust_decimal::Decimal as gpui_table::mcp::McpJsonSchema>::json_schema();
     assert_eq!(decimal_schema["anyOf"][0]["type"], "number");

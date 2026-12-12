@@ -50,7 +50,11 @@ A table filter shape must implement
 `GpuiTableFilterShapeFor<Field>`. Manual shapes also need the
 framework-neutral declared metadata and field marker expected by the registry.
 
-Keep inactive values matching all rows. For saved presets, use a
+Keep inactive values matching all rows. For a fallible range adapter, override
+`try_to_filter_decimal` or `try_to_filter_date` and return `None` to exclude
+unrepresentable fields from active ranges.
+
+For saved presets, use a
 `FilterValue` implementing `FilterPresetValue` and
 implement `unwrap_value` plus `set_silent`. For MCP,
 provide `McpFilterShape`; derive it when `RawValue:

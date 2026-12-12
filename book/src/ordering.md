@@ -22,8 +22,11 @@ struct Record {
 ```
 
 `row_id` names a unique, stable field. It supplies ascending tie-breaking and
-lets selection follow records across sorting and refreshes. The generated
-column enum's `key()` returns the public key, including a `col` override.
+lets selection follow records across sorting and refreshes. The public delegate
+exposes the field's type as `OrderedTableDelegate::RowId`. Declare custom ID
+types with `pub`, such as `pub struct RecordId(u64)`. The field can stay private.
+
+The generated column enum's `key()` returns the public key, including a `col` override.
 Registry metadata keeps `field_name` for Rust access and `key` for ordering.
 
 When `row_id` is omitted, ties retain source order and the delegate uses source
@@ -162,8 +165,9 @@ Attach `runtime::ResolvedTableColumn<Record>` to display a resolved key. Pass a
 `gpui_kit::component::table::Column` with that key and a renderer reading the
 current `&Record`. Use the same calculation as the comparison extractor and
 keep formatting separate. `runtime::set_table_resolved_columns` replaces these
-presentation columns while following selected column keys; removing a selected
-cell's column leaves its row selected, and removing a selected column clears it.
+presentation columns while following selected column keys. Removing a selected
+cell's column selects its row and starts the next range there. Removing a
+selected column clears the selection.
 Remove presentation before retiring its executable key.
 
 For temporary filtering or pagination, clone `TableRowSelection::capture(table)`
@@ -174,3 +178,11 @@ record selection and clear it when the selected record is filtered out.
 Snapshots retain column positions; use `set_table_resolved_columns` to follow
 column keys during a presentation change. Restoring a snapshot whose column no
 longer exists selects its row for a cell snapshot or clears a column snapshot.
+
+For multiple selection, import `gpui_table::runtime::selection`. Use
+`selection::new_multi_row_table` or call
+`selection::enable_row_selection` on an existing table to keep its selected
+row. After a modifier-click deselects the last row, the range anchor follows
+that record across sorting. Use `selection::clear_selection` to clear the
+anchor too. When a record is permanently deleted, call
+`snapshot.remove_row_id(&id)` before restoring the snapshot.

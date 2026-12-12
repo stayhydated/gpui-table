@@ -53,7 +53,9 @@ table.update(cx, |table, cx| {
 When generated filters should reload backend data, build them with
 `<Row>FilterEntities::build_for_table_loader(...)` instead. That method also
 performs the initial load and resets `rows` and `eof` before a filter-driven
-reload.
+reload. After `load_data` returns, the table restores selection for visible
+records and clears selection for missing records. Use a stable `row_id` if a
+custom reload hook reorders the rows.
 
 `TableStatusBar::new(delegate.rows.len(), delegate.loading, delegate.eof)`
 provides a matching row-count and loading indicator.

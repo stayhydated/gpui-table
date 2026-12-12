@@ -282,10 +282,11 @@ impl TextFilter {
                     InputEvent::Change => {
                         let raw_value = state.read(cx).value().to_string();
 
-                        // Apply validator if set
+                        // A previous edit may still be waiting for the next render.
+                        this.pending_validated_value = None;
+                        this.pending_apply = false;
                         let new_value = if let Some(ref validator) = this.validator {
-                            let previous_value = this.value.clone();
-                            let validated = validator(&raw_value, &previous_value);
+                            let validated = validator(&raw_value, &this.value);
                             // If validation changed the value, schedule update for next render
                             if validated != raw_value {
                                 this.pending_validated_value = Some(validated.clone());
@@ -347,8 +348,10 @@ impl TextFilter {
     }
 
     /// Apply the current filter value via callback.
-    /// Call this from parent when you want to trigger the on_change.
+    /// Applying immediately cancels any scheduled callback for the same edit.
     pub fn apply(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.pending_apply = false;
+        self._debounce_task = None;
         (self.on_change)(self.value.clone(), window, cx);
     }
 
@@ -409,8 +412,7 @@ impl Render for TextFilter {
 
         // Apply pending changes now that we have window access
         if self.pending_apply {
-            self.pending_apply = false;
-            (self.on_change)(self.value.clone(), window, cx);
+            self.apply(window, cx);
         }
 
         let Some(input_state) = self.input_state.clone() else {
@@ -523,6 +525,91 @@ mod tests {
             cx.update(|cx| reactive.clone().try_matching_regex("[", cx))
                 .is_err()
         );
+    }
+
+    #[gpui_kit::test]
+    fn newer_edits_supersede_pending_validation_and_manual_apply_cancels_debounce(
+        cx: &mut TestAppContext,
+    ) {
+        use gpui_kit::Render as _;
+        use std::time::Duration;
+
+        cx.update(gpui_kit::component::init);
+        cx.update(|cx| crate::i18n::init(cx).unwrap());
+        let changes = Rc::new(RefCell::new(Vec::new()));
+        let output = changes.clone();
+        let filter = cx.update(|cx| {
+            TextFilter::new(
+                "Code",
+                String::new(),
+                move |value, _, _| output.borrow_mut().push(value),
+                cx,
+            )
+            .numeric_only(cx)
+        });
+        let window = cx.add_window(|_, _| Empty);
+        let input = window
+            .update(cx, |_, window, cx| {
+                filter.update(cx, |filter, cx| {
+                    filter.ensure_input_state(window, cx);
+                    filter.input_state.clone().unwrap()
+                })
+            })
+            .unwrap();
+        // Two input events can arrive before the filter renders a correction.
+        for text in ["1x", "12"] {
+            window
+                .update(cx, |_, window, cx| {
+                    input.update(cx, |input, cx| input.replace_all(text, window, cx));
+                })
+                .unwrap();
+        }
+        window
+            .update(cx, |_, window, cx| {
+                filter.update(cx, |filter, cx| {
+                    assert_eq!(filter.value(), "12");
+                    _ = filter.render(window, cx);
+                    assert_eq!(input.read(cx).value().as_ref(), "12");
+                    filter.apply(window, cx);
+                });
+            })
+            .unwrap();
+        let flush = |cx: &mut TestAppContext| {
+            cx.run_until_parked();
+            cx.executor()
+                .advance_clock(Duration::from_millis(super::DEBOUNCE_MS + 1));
+            cx.run_until_parked();
+            window
+                .update(cx, |_, window, cx| {
+                    filter.update(cx, |filter, cx| {
+                        _ = filter.render(window, cx);
+                    });
+                })
+                .unwrap();
+        };
+        flush(cx);
+        assert_eq!(&*changes.borrow(), &["12"]);
+
+        for replacement in [Some("42"), None] {
+            window
+                .update(cx, |_, window, cx| {
+                    input.update(cx, |input, cx| input.replace_all("9x", window, cx));
+                })
+                .unwrap();
+            window
+                .update(cx, |_, window, cx| {
+                    filter.update(cx, |filter, cx| match replacement {
+                        Some(value) => filter.set_silent(value.into(), window, cx),
+                        None => filter.reset_silent(window, cx),
+                    });
+                })
+                .unwrap();
+            flush(cx);
+            input.read_with(cx, |input, _| {
+                assert_eq!(input.value().as_ref(), replacement.unwrap_or_default())
+            });
+        }
+        assert_eq!(&*changes.borrow(), &["12"]);
     }
 
     #[gpui_kit::test]
