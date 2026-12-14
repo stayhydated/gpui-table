@@ -6,13 +6,13 @@ Use only the section needed for the current application task.
 
 ```toml
 [dependencies]
-gpui-kit = "0.12"
-gpui-table = { version = "0.12", features = ["rust_decimal"] }
-gpui-table-component = "0.12"
+gpui-kit = "=1.0.0"
+gpui-table = { version = "0.13", features = ["rust_decimal"] }
+gpui-table-component = "0.13"
 ```
 
-Keep `gpui-kit` as a direct dependency. This recipe pairs Table 0.12
-with Kit 0.12. For an older Kit app, use a compatible older Table line.
+Keep `gpui-kit` as a direct dependency. This recipe pairs Table 0.13
+with Kit 1.0. For an older Kit app, use a compatible older Table line.
 Add `fluent`, `inventory`, `mcp`, or `spacetimedb` for the corresponding workflow.
 
 ## Derive and render a table

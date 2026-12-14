@@ -7,7 +7,7 @@
 the [`gpui-table`][facade] facade for developers integrating generated table,
 cell, filter, and MCP query contracts.
 
-Requires Rust 1.100 or newer. Generated UI code uses `gpui-kit` 0.12.0 directly.
+Requires Rust 1.100 or newer. Generated UI code uses `gpui-kit` 1.0 directly.
 
 ## Overview
 

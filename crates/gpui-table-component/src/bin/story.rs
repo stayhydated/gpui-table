@@ -163,7 +163,8 @@ mod tests {
 
                 cx.new(|_| gpui_kit::EmptyView)
             })
-            .expect("component Storybook should generate stories in a test window");
-        });
+        })
+        .await
+        .expect("component Storybook should generate stories in a test window");
     }
 }
