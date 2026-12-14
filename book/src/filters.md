@@ -4,14 +4,14 @@ Generated filters keep filter values typed and apply them to the table's
 in-memory rows. Enable the facade's `rust_decimal` feature before using any
 numeric range filter, including one over an integer field:
 
-Use gpui-table 0.12 with GPUI Kit 0.12.
+Use gpui-table 0.13 with GPUI Kit 1.0.
 
 ```toml
 [dependencies]
-gpui-kit = "0.12.0"
+gpui-kit = "=1.0.0"
 jiff = "1.0"
-gpui-table = { version = "0.12", features = ["rust_decimal"] }
-gpui-table-component = { version = "0.12", features = ["rust_decimal"] }
+gpui-table = { version = "0.13", features = ["rust_decimal"] }
+gpui-table-component = { version = "0.13", features = ["rust_decimal"] }
 ```
 
 Add `#[gpui_table(filters)]` and declare each filtered field's shape:

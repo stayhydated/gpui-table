@@ -5,13 +5,13 @@ typed MCP query tools. Generated code validates and decodes filter, ordering and
 pagination arguments; the application still owns data access, authorization,
 filter execution, and totals.
 
-Use gpui-table 0.12 with GPUI Kit 0.12.
+Use gpui-table 0.13 with GPUI Kit 1.0.
 
 ```toml
 [dependencies]
-gpui-kit = "0.12.0"
-gpui-table = { version = "0.12", features = ["mcp"] }
-gpui-table-component = { version = "0.12", features = ["mcp"] }
+gpui-kit = "=1.0.0"
+gpui-table = { version = "0.13", features = ["mcp"] }
+gpui-table-component = { version = "0.13", features = ["mcp"] }
 serde = { version = "1", features = ["derive"] }
 ```
 

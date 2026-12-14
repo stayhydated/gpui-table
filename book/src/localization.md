@@ -5,13 +5,13 @@ labels use the application's typed `es-fluent` resources. The application must
 own and link those resources; `gpui-table-component` only supplies resources
 for its built-in controls.
 
-Use gpui-table 0.12 with GPUI Kit 0.12.
+Use gpui-table 0.13 with GPUI Kit 1.0.
 
 ```toml
 [dependencies]
-gpui-kit = "0.12.0"
-gpui-table = { version = "0.12", features = ["fluent"] }
-gpui-table-component = "0.12"
+gpui-kit = "=1.0.0"
+gpui-table = { version = "0.13", features = ["fluent"] }
+gpui-table-component = "0.13"
 es-fluent = "=0.23.0"
 ```
 
