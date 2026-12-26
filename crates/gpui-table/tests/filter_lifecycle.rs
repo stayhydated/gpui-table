@@ -24,6 +24,41 @@ fn rows() -> Vec<Record> {
 }
 
 #[gpui_kit::test]
+fn attaching_client_filters_keeps_the_selected_record(cx: &mut TestAppContext) {
+    use gpui_kit::Modifiers;
+    use gpui_kit::component::table::TableSelection;
+    use gpui_table::runtime::{TableRowSelection, selection};
+
+    cx.update(gpui_kit::init);
+    cx.update(|cx| gpui_table_component::i18n::init(cx).unwrap());
+    let window = cx.add_window(|_, _| Empty);
+    let table = window
+        .update(cx, |_, window, cx| {
+            let mut delegate = RecordTableDelegate::new(rows());
+            delegate.set_filter_values(RecordFilterValues {
+                name: "beta".into(),
+            });
+            cx.new(|cx| selection::new_multi_row_table(delegate, window, cx))
+        })
+        .unwrap();
+    let revision = table.update(cx, |table, cx| {
+        selection::select_row(table, 0, Modifiers::none(), cx);
+        assert_eq!(TableRowSelection::capture(table).row_ids(), [2]);
+        selection::selection_revision(table)
+    });
+
+    // The new controls start empty, bringing alpha back before beta.
+    let _filters = cx.update(|cx| RecordFilterEntities::build_for_table(table.clone(), cx));
+    table.read_with(cx, |table, _| {
+        assert_eq!(table.selection(), TableSelection::Row(1));
+        assert_eq!(TableRowSelection::capture(table).row_ids(), [2]);
+        assert_eq!(selection::row_selection_cursor(table), Some(1));
+        assert_eq!(selection::row_selection_anchor(table), Some(1));
+        assert_eq!(selection::selection_revision(table), revision);
+    });
+}
+
+#[gpui_kit::test]
 fn loader_reloads_reconcile_selection_with_the_remaining_records(cx: &mut TestAppContext) {
     use gpui_kit::Modifiers;
     use gpui_kit::component::table::TableSelection;

@@ -341,7 +341,9 @@ pub(super) fn generate_filter_entities(
 
                 let initial_values = filters.read_values(cx);
                 table.update(cx, |table, cx| {
+                    let selection = gpui_table::runtime::TableRowSelection::capture(table);
                     table.delegate_mut().set_filter_values(initial_values);
+                    selection.restore(table, cx);
                     cx.notify();
                 });
 
