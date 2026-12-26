@@ -123,6 +123,35 @@ mod tests {
     }
 
     #[gpui_kit::test]
+    fn closing_table_stories_during_initial_load_releases_the_views(
+        cx: &mut gpui_kit::TestAppContext,
+    ) {
+        cx.update(gpui_kit::init);
+        cx.update(|cx| i18n::apply_locale(Languages::En, cx).unwrap());
+        let window = cx.add_window(|_, _| gpui_kit::Empty);
+        let (items, users) = window
+            .update(cx, |_, window, cx| {
+                (
+                    tables::item::ItemTableStory::view(window, cx),
+                    tables::user::UserTableStory::view(window, cx),
+                )
+            })
+            .unwrap();
+        cx.run_until_parked();
+        let item_view = items.downgrade();
+        let user_view = users.downgrade();
+        drop((items, users));
+        cx.update(|_| {});
+        assert!(item_view.upgrade().is_none());
+        assert!(user_view.upgrade().is_none());
+
+        // Both simulated network requests finish after the stories have closed.
+        cx.executor()
+            .advance_clock(std::time::Duration::from_secs(1));
+        cx.run_until_parked();
+    }
+
+    #[gpui_kit::test]
     async fn disabled_french_startup_applies_domain_component_and_core_locales(
         cx: &mut gpui_kit::TestAppContext,
     ) {

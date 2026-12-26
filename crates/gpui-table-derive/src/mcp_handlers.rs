@@ -49,49 +49,26 @@ pub fn expand_query(attr: TokenStream, item: TokenStream) -> syn::Result<TokenSt
         },
     };
 
+    // Keep the generated parameter out of the handler's name resolution.
+    let server = syn::Ident::new("server", proc_macro2::Span::mixed_site());
+    let table = quote! { #facade_crate::mcp::table::<#table_type>(#server) };
     let register_call = match (handler_kind, is_async) {
-        (HandlerKind::Query, false) => {
-            quote! {
-                #facade_crate::mcp::table::<#table_type>(server)
-                    .query(move |query| -> Result<#expected_response_type, #error_type> {
-                        #fn_ident(query)
-                    })
-            }
-        },
-        (HandlerKind::Query, true) => {
-            quote! {
-                #facade_crate::mcp::table::<#table_type>(server)
-                    .query_async(move |query| async move {
-                        #fn_ident(query).await
-                    })
-            }
-        },
-        (HandlerKind::RowSource, false) => {
-            quote! {
-                #facade_crate::mcp::table::<#table_type>(server)
-                    .row_source(#fn_ident)
-            }
-        },
-        (HandlerKind::RowSource, true) => {
-            quote! {
-                #facade_crate::mcp::table::<#table_type>(server)
-                    .row_source_async(#fn_ident)
-            }
-        },
+        (HandlerKind::Query, false) => quote! { #table.query(#fn_ident) },
+        (HandlerKind::Query, true) => quote! { #table.query_async(#fn_ident) },
+        (HandlerKind::RowSource, false) => quote! { #table.row_source(#fn_ident) },
+        (HandlerKind::RowSource, true) => quote! { #table.row_source_async(#fn_ident) },
         (HandlerKind::InfallibleRowSource, false) => {
             quote! {
-                #facade_crate::mcp::table::<#table_type>(server)
-                    .row_source(move || -> Result<Vec<#table_type>, #error_type> {
-                        Ok(#fn_ident())
-                    })
+                #table.row_source(move || -> Result<Vec<#table_type>, #error_type> {
+                    Ok(#fn_ident())
+                })
             }
         },
         (HandlerKind::InfallibleRowSource, true) => {
             quote! {
-                #facade_crate::mcp::table::<#table_type>(server)
-                    .row_source_async(move || async move {
-                        Ok::<Vec<#table_type>, #error_type>(#fn_ident().await)
-                    })
+                #table.row_source_async(move || async move {
+                    Ok::<Vec<#table_type>, #error_type>(#fn_ident().await)
+                })
             }
         },
     };
@@ -102,7 +79,7 @@ pub fn expand_query(attr: TokenStream, item: TokenStream) -> syn::Result<TokenSt
         #[doc(hidden)]
         #[allow(non_snake_case)]
         fn #register_ident(
-            server: &mut #facade_crate::mcp::McpServer
+            #server: &mut #facade_crate::mcp::McpServer
         ) -> Result<(), #facade_crate::mcp::McpToolError> {
             fn __gpui_table_mcp_assert_table<T: #facade_crate::mcp::McpTable>() {}
             __gpui_table_mcp_assert_table::<#table_type>();

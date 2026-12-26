@@ -18,6 +18,10 @@ pub fn source_path_to_use_path(source_path: &str) -> Option<syn::Path> {
         return None;
     };
     let mut use_path = crate_name.to_str()?.replace('-', "_");
+    // Only the library root is implicit. A nested lib.rs is a regular module.
+    if components.as_path() == Path::new("lib.rs") {
+        return syn::parse_str(&use_path).ok();
+    }
 
     for component in components {
         let Component::Normal(segment) = component else {
@@ -58,9 +62,10 @@ mod tests {
             parsed("my-crate/src/nested/mod.rs").as_deref(),
             Some("my_crate :: nested")
         );
+        assert_eq!(parsed("my-crate/src/lib.rs").as_deref(), Some("my_crate"));
         assert_eq!(
-            parsed("my-crate/src/lib.rs").as_deref(),
-            Some("my_crate :: lib")
+            parsed("my-crate/src/nested/lib.rs").as_deref(),
+            Some("my_crate :: nested :: lib")
         );
     }
 

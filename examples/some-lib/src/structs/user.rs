@@ -89,6 +89,9 @@ impl TableLoader for UserTableDelegate {
                 .timer(Duration::from_millis(100))
                 .await;
 
+            let Some(view) = view.upgrade() else {
+                return;
+            };
             let new_rows: Vec<User> = (0..50).map(|_| Faker.fake()).collect();
 
             cx.update(|cx| {
@@ -102,8 +105,7 @@ impl TableLoader for UserTableDelegate {
                     }
 
                     cx.notify();
-                })
-                .unwrap();
+                });
             });
         })
         .detach();

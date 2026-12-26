@@ -1,6 +1,6 @@
 use gpui_table::{
     GpuiTable,
-    mcp::{McpTable as _, TableQuery, TableQueryResult, serde_json::json, server},
+    mcp::{McpTable as _, TableQuery, TableQueryResult, serde_json::json, server as build_server},
 };
 use serde::Serialize;
 
@@ -79,7 +79,7 @@ struct McpOnlyFilterRow {
 
 #[test]
 fn attribute_local_source_handler_registers_with_inventory_registry() {
-    let server = server().expect("generated tools should register");
+    let server = build_server().expect("generated tools should register");
 
     let result = server.call_tool(
         &UserRow::descriptor().tool_name(),
@@ -104,7 +104,7 @@ fn descriptor_infers_doc_description() {
 
 #[test]
 fn attribute_query_handler_registers_with_inventory_registry() {
-    let server = server().expect("generated tools should register");
+    let server = build_server().expect("generated tools should register");
 
     let result = server.call_tool(
         &QueryRow::descriptor().tool_name(),
@@ -205,8 +205,9 @@ fn attribute_query_handler_registers_with_inventory_registry() {
     assert_eq!(content["rows"][0]["name"], "mcp-only filter row");
 }
 
+// Exercise names also used by the generated registration code.
 #[gpui_table::mcp_query]
-fn rows() -> Result<Vec<UserRow>, String> {
+fn server() -> Result<Vec<UserRow>, String> {
     user_rows()
 }
 
@@ -216,7 +217,7 @@ fn no_filter_rows() -> Result<Vec<NoFilterQueryRow>, String> {
 }
 
 #[gpui_table::mcp_query]
-fn query_rows(query: TableQuery<QueryRow>) -> Result<TableQueryResult<QueryRow>, String> {
+fn query(query: TableQuery<QueryRow>) -> Result<TableQueryResult<QueryRow>, String> {
     Ok(query.result(
         vec![QueryRow {
             name: "custom query".to_string(),

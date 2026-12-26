@@ -555,6 +555,13 @@ mod tests {
     }
 
     #[test]
+    fn stories_import_root_level_rows_from_the_library_crate() {
+        let shape = shape(false, false, false, "demo-crate/src/lib.rs");
+        let parts = TableShapeAdapter::new(&shape, false).try_parts().unwrap();
+        assert!(parts.imports.to_string().contains("use demo_crate :: *"));
+    }
+
+    #[test]
     fn parts_cover_plain_table_generation_contract() {
         let shape = shape(false, false, false, "demo-crate/src/user.rs");
         let adapter = TableShapeAdapter::new(&shape, false);

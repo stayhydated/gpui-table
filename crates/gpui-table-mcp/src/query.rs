@@ -167,7 +167,23 @@ pub fn decode_sort_order<Table: SortableRow>(
     let Some(value) = arguments.take_present_tool_value::<McpAny>("sort")? else {
         return Ok(SortOrder::default());
     };
-    let ordering: SortOrder = serde_json::from_value(value.into_value())
+    let value = value.into_value();
+    // Serde also accepts positional structs and object-shaped unit variants.
+    // The MCP schema requires an object with string fields for each clause.
+    if let Some(clauses) = value.as_array() {
+        for (index, clause) in clauses.iter().enumerate() {
+            if clause
+                .as_object()
+                .is_none_or(|fields| fields.values().any(|field| !field.is_string()))
+            {
+                return Err(McpToolError::decode(
+                    "sort",
+                    format!("expected an object with string fields at index {index}"),
+                ));
+            }
+        }
+    }
+    let ordering: SortOrder = serde_json::from_value(value)
         .map_err(|error| McpToolError::decode("sort", error.to_string()))?;
     ordering
         .validate::<Table>()

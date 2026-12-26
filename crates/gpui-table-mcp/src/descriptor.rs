@@ -192,6 +192,8 @@ impl McpTableDescriptor {
         table_query_output_schema(self.row_schema())
     }
 
+    /// Apply the query defaults. Destructive tools default to writable and
+    /// leave idempotence unspecified unless the caller sets it explicitly.
     pub fn tool_annotations(self) -> McpToolAnnotations {
         let metadata = self.tool_metadata;
         let destructive = metadata.destructive_hint().unwrap_or(false);
@@ -200,7 +202,7 @@ impl McpTableDescriptor {
             .or_else(|| (!destructive).then_some(true));
         McpToolAnnotations::from_raw(
             Some(self.title()),
-            Some(metadata.read_only_hint().unwrap_or(true)),
+            Some(metadata.read_only_hint().unwrap_or(!destructive)),
             Some(destructive),
             idempotent,
             metadata.open_world_hint(),

@@ -34,7 +34,8 @@
 //! - `gpui_table_component::NumberRangeFilter` requires the `rust_decimal` feature.
 //! - `gpui_table_component::DateRangeFilter` requires the `jiff` feature.
 //! - Filtering SpacetimeDB `Timestamp`/`TimeDuration` with range filters requires the `spacetimedb` feature.
-//! - `#[gpui_table(filters)]` is required to generate filter entities and matching logic.
+//! - Field filters require `#[gpui_table(filters)]` or `#[gpui_table(mcp)]`.
+//!   Both generate filter entities and matching logic.
 //!
 //! These are validated during macro expansion with direct compile-time errors.
 

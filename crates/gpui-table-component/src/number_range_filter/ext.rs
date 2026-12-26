@@ -2,11 +2,11 @@ use super::*;
 
 /// Extension trait for chainable configuration on `Entity<NumberRangeFilter>`.
 pub trait NumberRangeFilterExt: Sized {
-    /// Set the range bounds for the slider (chainable).
+    /// Set the slider limits in either order, clamping existing values to the range.
     ///
     /// # Example
     /// ```ignore
-    /// NumberRangeFilter::build("Price", (None, None), on_change, cx)
+    /// NumberRangeFilter::new("Price", (None, None), on_change, cx)
     ///     .range(Decimal::ZERO, Decimal::new(1000, 0), cx)
     ///     .step(Decimal::TEN, cx)
     /// ```
@@ -51,6 +51,7 @@ pub trait NumberRangeFilterExt: Sized {
 
 impl NumberRangeFilterExt for Entity<NumberRangeFilter> {
     fn range(self, min: Decimal, max: Decimal, cx: &mut App) -> Self {
+        let (min, max) = (min.min(max), min.max(max));
         self.update(cx, |this, cx| {
             this.range_min = min;
             this.range_max = max;

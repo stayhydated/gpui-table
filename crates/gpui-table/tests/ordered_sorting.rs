@@ -916,30 +916,40 @@ fn excluded_header_action_cannot_change_filtered_order_or_selection(
                 category: "a".into(),
             });
             delegate.set_allowed_sort_columns(["category_key"]).unwrap();
+            delegate
+                .set_ordering(
+                    SortOrder::new(vec![SortClause::new(
+                        "category_key",
+                        SortDirection::Ascending,
+                    )])
+                    .unwrap(),
+                )
+                .unwrap();
             cx.new(|cx| TableState::new(delegate, window, cx))
         })
         .unwrap();
-    window
-        .update(cx, |_, window, cx| {
-            table.update(cx, |table, cx| {
-                table.set_selected_row(1, cx);
-                assert!(table.delegate().column(1, cx).sort.is_none());
-                table
-                    .delegate_mut()
-                    .perform_sort(1, ColumnSort::Ascending, window, cx);
-            });
-        })
-        .unwrap();
-    cx.run_until_parked();
-    table.read_with(cx, |table, _| {
-        assert_eq!(
-            table.delegate().sort_error(),
-            Some(SortError::UnsupportedColumn("score".into()))
-        );
-        assert!(table.delegate().ordering().is_empty());
-        assert_eq!(visible_ids(table.delegate()), [3, 1]);
-        assert_eq!(table.selection(), TableSelection::Row(1));
+    table.update(cx, |table, cx| {
+        table.set_selected_row(1, cx);
+        assert!(table.delegate().column(1, cx).sort.is_none());
     });
+    for action in [ColumnSort::Ascending, ColumnSort::Default] {
+        window
+            .update(cx, |_, window, cx| {
+                table.update(cx, |table, cx| {
+                    table.delegate_mut().perform_sort(1, action, window, cx);
+                });
+            })
+            .unwrap();
+        cx.run_until_parked();
+        table.read_with(cx, |table, _| {
+            assert_eq!(
+                table.delegate().sort_error(),
+                Some(SortError::UnsupportedColumn("score".into()))
+            );
+            assert_eq!(visible_ids(table.delegate()), [1, 3]);
+            assert_eq!(table.selection(), TableSelection::Row(1));
+        });
+    }
 }
 
 #[gpui_kit::test]
