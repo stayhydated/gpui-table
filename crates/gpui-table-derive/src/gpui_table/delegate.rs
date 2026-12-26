@@ -314,13 +314,17 @@ pub(super) fn generate_delegate(
 
             #filter_delegate_methods
 
+            fn sort_column_allowed(&self, column: &str) -> bool {
+                self.allowed_sort_columns.as_ref().is_none_or(|allowed|
+                    allowed.iter().any(|key| key == column)
+                )
+            }
+
             /// Order the loaded source. Use the runtime helper to retain table selection.
             pub fn set_ordering(&mut self, ordering: gpui_table::sort::SortOrder) -> Result<(), gpui_table::sort::SortError> {
-                if let Some(allowed) = &self.allowed_sort_columns {
-                    for clause in ordering.clauses() {
-                        if !allowed.iter().any(|column| column == clause.column()) {
-                            return Err(gpui_table::sort::SortError::UnsupportedColumn(clause.column().to_owned()));
-                        }
+                for clause in ordering.clauses() {
+                    if !self.sort_column_allowed(clause.column()) {
+                        return Err(gpui_table::sort::SortError::UnsupportedColumn(clause.column().to_owned()));
                     }
                 }
                 let mut indices = Vec::new();
@@ -436,9 +440,7 @@ pub(super) fn generate_delegate(
                 {
                     column.name = fresh_column.name;
                 }
-                if self.allowed_sort_columns.as_ref().is_some_and(|allowed|
-                    !allowed.iter().any(|key| key == column.key.as_ref())
-                ) {
+                if !self.sort_column_allowed(column.key.as_ref()) {
                     column.sort = None;
                 }
                 if column.sort.is_some() {
@@ -524,6 +526,12 @@ pub(super) fn generate_delegate(
             ) {
                 let column: Option<&str> = match col_ix { #(#sort_arms)* _ => col_ix.checked_sub(self.columns.len()).and_then(|ix| self.resolved_table_columns.get(ix)).map(|column| column.column().key.as_ref()) };
                 let Some(column) = column else { return; };
+                // A reset produces no clauses, so set_ordering cannot check its source key.
+                if !self.sort_column_allowed(column) {
+                    *self.sort_error.get_mut() = Some(gpui_table::sort::SortError::UnsupportedColumn(column.to_owned()));
+                    cx.notify();
+                    return;
+                }
                 let direction = match sort {
                     gpui_kit::component::table::ColumnSort::Ascending => Some(gpui_table::sort::SortDirection::Ascending),
                     gpui_kit::component::table::ColumnSort::Descending => Some(gpui_table::sort::SortDirection::Descending),
