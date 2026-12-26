@@ -11,9 +11,10 @@
 //! collections can use [`TableFilterComponent`] and [`QueryFilterValue`]
 //! directly.
 //!
-//! Adapter shapes such as [`TextFilterAdapter`], [`NumberRangeFilterAdapter`],
-//! and [`DateRangeFilterAdapter`] reuse the built-in widgets and MCP schemas
-//! for application-owned value types that implement the matching field trait.
+//! Adapter shapes such as [`TextFilterAdapter`] reuse the built-in widgets and
+//! MCP schemas for application-owned value types that implement the matching
+//! field trait. `NumberRangeFilterAdapter` requires the `rust_decimal` feature
+//! and `DateRangeFilterAdapter` requires `jiff`.
 
 #[cfg(feature = "jiff")]
 pub mod date_range_filter;
