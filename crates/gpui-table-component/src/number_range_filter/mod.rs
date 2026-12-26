@@ -583,6 +583,32 @@ mod tests {
     }
 
     #[gpui_kit::test]
+    fn reversed_slider_limits_clamp_existing_values_and_support_empty_filters(
+        cx: &mut TestAppContext,
+    ) {
+        for (initial, expected) in [
+            ((None, None), (None, None)),
+            (
+                (Some(Decimal::NEGATIVE_ONE), Some(Decimal::ONE_HUNDRED)),
+                (Some(Decimal::ZERO), Some(Decimal::TEN)),
+            ),
+        ] {
+            let filter = cx.update(|cx| {
+                NumberRangeFilter::new("Amount", initial, |_, _, _| {}, cx).range(
+                    Decimal::TEN,
+                    Decimal::ZERO,
+                    cx,
+                )
+            });
+            filter.read_with(cx, |filter, _| {
+                assert_eq!(filter.value(), expected);
+                assert_eq!(filter.slider_values(), (0.0, 10.0, 0.0, 10.0));
+                assert_eq!(filter.step_amount(), Decimal::new(1, 1));
+            });
+        }
+    }
+
+    #[gpui_kit::test]
     fn constructors_ranges_steps_and_styles_preserve_numeric_state(cx: &mut TestAppContext) {
         let filter = cx.update(|cx| {
             NumberRangeFilter::new(
