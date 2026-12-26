@@ -373,6 +373,23 @@ impl super::McpTable for TypedTable {
 }
 
 #[test]
+fn destructive_tool_does_not_inherit_read_only_defaults() {
+    let descriptor = McpTableDescriptor::new(
+        "UserRow",
+        "users",
+        "Users",
+        RustPath::from_macro_tokens_unchecked("tests"),
+        &[],
+        super::McpToolMetadata::new().with_destructive_hint(true),
+    );
+    let tool = descriptor.tool_definition().unwrap();
+    let annotations = tool.annotations.as_ref().unwrap();
+    assert_eq!(annotations.read_only_hint, Some(false));
+    assert_eq!(annotations.destructive_hint, Some(true));
+    assert_eq!(annotations.idempotent_hint, None);
+}
+
+#[test]
 fn table_query_input_pairs_typed_row_output_schema_with_tool_definition() {
     let tool = McpTableQueryInput::<TypedTable>::tool_definition().expect("tool should build");
     fn assert_typed_tool(_tool: &super::McpTypedTool<super::McpTableQueryInput<TypedTable>>) {}
