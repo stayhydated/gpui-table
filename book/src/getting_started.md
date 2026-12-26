@@ -8,7 +8,7 @@ application includes stories.
 
 ## Prerequisites
 
-Use Rust 1.100 or newer with these dependencies.
+Use Rust 1.101 or newer with these dependencies.
 
 ```toml
 [dependencies]

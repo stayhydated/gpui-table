@@ -56,9 +56,45 @@ impl Render for ItemTableStory {
                 delegate.eof,
             ))
             .child(
-                DataTable::new(&self.table)
-                    .stripe(true)
-                    .scrollbar_visible(true, true),
+                gpui_kit::div()
+                    .w_full()
+                    .h(gpui_kit::px(240.))
+                    .flex_grow_1()
+                    .child(
+                        DataTable::new(&self.table)
+                            .stripe(true)
+                            .scrollbar_visible(true, true),
+                    ),
             )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gpui_kit::test::TestWindowExt as _;
+    use gpui_storybook::StoryContainer;
+    use std::time::Duration;
+
+    #[gpui_kit::test]
+    fn storybook_shows_loaded_rows_in_the_canvas(cx: &mut gpui_kit::TestAppContext) {
+        cx.update(gpui_kit::init);
+        cx.update(|cx| some_lib::i18n::apply_locale(Default::default(), cx).unwrap());
+        let mut table = None;
+        let (_, cx) = cx.add_window_view(|window, cx| {
+            let story = ItemTableStory::view(window, cx);
+            table = Some(story.read(cx).table.clone());
+            StoryContainer::new(window, cx).story(story.into(), "ItemTableStory")
+        });
+        let table = table.unwrap();
+        cx.run_until_parked();
+        cx.executor().advance_clock(Duration::from_millis(101));
+        cx.run_until_parked();
+        cx.update(|window, cx| {
+            window.render_frame(cx);
+            let delegate = table.read(cx).delegate();
+            assert!(!delegate.rows.is_empty());
+            assert!(!delegate.visible_rows.is_empty());
+        });
     }
 }
