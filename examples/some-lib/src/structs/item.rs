@@ -118,6 +118,9 @@ impl TableLoader for ItemTableDelegate {
                 .timer(Duration::from_millis(100))
                 .await;
 
+            let Some(view) = view.upgrade() else {
+                return;
+            };
             // Generate fake data - in a real app, this would be an API call
             let new_rows: Vec<Item> = (0..50).map(|_| Faker.fake()).collect();
 
@@ -133,8 +136,7 @@ impl TableLoader for ItemTableDelegate {
                     }
 
                     cx.notify();
-                })
-                .unwrap();
+                });
             });
         })
         .detach();
