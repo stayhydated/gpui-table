@@ -155,12 +155,15 @@ fn invalid_ordering_is_rejected_before_a_custom_backend_runs() {
     for sort in [
         json!([{"column":"id","direction":"ascending"}]),
         json!([{"column":"created","direction":"sideways"}]),
+        json!([["created", "ascending"]]),
+        json!([{"column":"created","direction":{"ascending":null}}]),
+        json!([{"column":"created","direction":"ascending","nulls":{"first":null}}]),
         json!([{"column":"created","direction":"ascending","extra":true}]),
         json!([{"column":"created","direction":"ascending"},{"column":"created","direction":"descending"}]),
         json!(null),
     ] {
         let result = server.call_tool("query_temporal_records", Some(json!({"sort":sort})));
-        assert_eq!(result.is_error, Some(true));
+        assert_eq!(result.is_error, Some(true), "unexpectedly accepted {sort}");
     }
     assert_eq!(calls.load(Ordering::SeqCst), 0);
     let result = server.call_tool(
