@@ -8,7 +8,7 @@ without depending on GPUI for shared client/server filtering, non-UI query
 logic, and generic code over `Matchable<F>` in the [`gpui-table`][project]
 ecosystem.
 
-Requires Rust 1.100 or newer.
+Requires Rust 1.101 or newer.
 
 The crate includes text, faceted, range, and single-value wrappers; faceted
 filter traits; and feature-gated date, decimal, SpacetimeDB, and Fluent support.

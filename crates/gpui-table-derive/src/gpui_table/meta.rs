@@ -511,6 +511,18 @@ fn parse_filter_shape(meta: &syn::meta::ParseNestedMeta<'_>) -> syn::Result<Filt
     FilterShapeOptions::from_constructor_expr_with_span(expr, span)
 }
 
+/// Filter field metadata for delegate generation.
+#[derive(Clone)]
+pub(super) struct FilterFieldMeta {
+    /// The field name identifier
+    pub(super) field_ident: Ident,
+    /// The resolved filter shape configuration.
+    pub(super) filter_config: ResolvedFilterShape,
+    /// Koruma validators applied to decoded MCP filter arguments.
+    #[cfg_attr(not(feature = "mcp"), allow(dead_code))]
+    pub(super) validation: Option<FilterValidation>,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -630,16 +642,4 @@ mod tests {
             "unexpected error: {error}"
         );
     }
-}
-
-/// Filter field metadata for delegate generation.
-#[derive(Clone)]
-pub(super) struct FilterFieldMeta {
-    /// The field name identifier
-    pub(super) field_ident: Ident,
-    /// The resolved filter shape configuration.
-    pub(super) filter_config: ResolvedFilterShape,
-    /// Koruma validators applied to decoded MCP filter arguments.
-    #[cfg_attr(not(feature = "mcp"), allow(dead_code))]
-    pub(super) validation: Option<FilterValidation>,
 }

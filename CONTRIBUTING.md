@@ -2,7 +2,10 @@
 
 Run commands from the workspace root. Rustup uses the compiler, rustfmt and
 Clippy pinned in [rust-toolchain.toml](rust-toolchain.toml). Check the active
-compiler with `rustc --version`. Cargo resolves the whole workspace, including
+compiler with `rustc --version`. Only the GPUI Wasm demo uses nightly, selected
+by `cargo xtask build gpui-demo`.
+
+Cargo resolves the whole workspace, including
 the pinned Git dependency in [Cargo.toml](Cargo.toml), even for a single crate.
 An offline build needs those sources in the Cargo cache.
 

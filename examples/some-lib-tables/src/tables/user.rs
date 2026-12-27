@@ -94,9 +94,15 @@ impl Render for UserTableStory {
                 delegate.eof,
             ))
             .child(
-                DataTable::new(&self.table)
-                    .stripe(true)
-                    .scrollbar_visible(true, true),
+                gpui_kit::div()
+                    .w_full()
+                    .h(gpui_kit::px(240.))
+                    .flex_grow_1()
+                    .child(
+                        DataTable::new(&self.table)
+                            .stripe(true)
+                            .scrollbar_visible(true, true),
+                    ),
             );
 
         #[cfg(feature = "router")]

@@ -8,7 +8,7 @@ table rows through typed query tools. It provides query contracts, schemas,
 inventory registration, server composition, table resources, and prompt
 templates for the [`gpui-table`][project] ecosystem.
 
-Requires Rust 1.100 or newer.
+Requires Rust 1.101 or newer.
 
 Most applications use the `mcp` feature on [`gpui-table`][facade] and
 `gpui-table-component`.

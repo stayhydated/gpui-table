@@ -305,7 +305,9 @@ impl<R> Clone for ResolvedSortColumns<R> {
 impl<R> fmt::Debug for ResolvedSortColumns<R> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("ResolvedSortColumns")
-            .field("keys", &self.columns.keys().collect::<Vec<_>>())
+            .field_with("keys", |f| {
+                f.debug_list().entries(self.columns.keys()).finish()
+            })
             .finish()
     }
 }

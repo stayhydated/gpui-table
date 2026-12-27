@@ -13,7 +13,7 @@ localization, registry metadata, ordered sorting, source-resolved calculated key
 For expensive calculated keys, [cache each result for one sort](book/src/ordering.md#resolve-application-owned-columns)
 with `ResolvedSortColumn::new_cached`.
 
-GPUI Table 0.13 requires Rust 1.100 or newer. Generated UI code
+This workspace requires Rust 1.101 or newer. Generated UI code
 uses `gpui-kit` directly, so applications must expose it as a direct dependency.
 
 Start with [`gpui-table`][gpui-table-readme] for derives and table contracts. Add
