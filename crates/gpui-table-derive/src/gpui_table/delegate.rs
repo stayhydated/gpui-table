@@ -433,11 +433,27 @@ pub(super) fn generate_delegate(
             #rows_count_impl
 
             fn move_column(
-                &mut self, from: usize, to: usize, _: &mut gpui_kit::Window,
-                _: &mut gpui_kit::Context<gpui_kit::component::table::TableState<Self>>,
+                &mut self, from: usize, to: usize, window: &mut gpui_kit::Window,
+                cx: &mut gpui_kit::Context<gpui_kit::component::table::TableState<Self>>,
             ) {
+                if from == to { return; }
                 let column = self.column_order.remove(from);
                 self.column_order.insert(to, column);
+                // GPUI moves the header groups after this callback, leaving selection positional.
+                cx.defer_in(window, move |table, _, cx| {
+                    use gpui_kit::component::table::TableSelection;
+                    let mut selection = table.selection();
+                    let (TableSelection::Cell(_, ix) | TableSelection::Column(ix)) = &mut selection else {
+                        return;
+                    };
+                    *ix = match *ix {
+                        n if n == from => to,
+                        n if from < n && n <= to => n - 1,
+                        n if to <= n && n < from => n + 1,
+                        _ => return,
+                    };
+                    table.set_selection(selection, cx);
+                });
             }
 
             fn column(&self, col_ix: usize, _: &gpui_kit::App) -> gpui_kit::component::table::Column {

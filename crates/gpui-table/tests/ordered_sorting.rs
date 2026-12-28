@@ -747,6 +747,7 @@ fn dragged_columns_keep_their_renderers_and_sort_keys(cx: &mut gpui_kit::TestApp
         Preview(cx.new(|cx| TableState::new(delegate, window, cx)))
     });
     let table = view.read_with(cx, |view, _| view.0.clone());
+    table.update(cx, |table, cx| table.set_selected_cell(1, 1, cx));
     cx.update(|window, cx| {
         window.render_frame(cx);
         // Move Category past Score. The calculated cells must move with their header.
@@ -759,6 +760,10 @@ fn dragged_columns_keep_their_renderers_and_sort_keys(cx: &mut gpui_kit::TestApp
         assert_eq!(delegate.column(1, cx).key.as_ref(), "category_key");
         let cell = window.find("calculated-score-3").bounds().center();
         assert!(cell.x < window.find(("col-header", 0_usize)).bounds().right());
+    });
+    cx.run_until_parked();
+    cx.update(|window, cx| {
+        assert_eq!(table.read(cx).selected_cell(), Some((1, 0)));
         window.click(("icon-sort", 0_usize), cx);
     });
     cx.run_until_parked();
@@ -798,6 +803,40 @@ fn dragged_columns_keep_their_renderers_and_sort_keys(cx: &mut gpui_kit::TestApp
             ["Score", "Category", "Optional", "Label"]
         );
         assert_eq!(table.selected_cell(), Some((0, 0)));
+    });
+}
+
+#[gpui_kit::test]
+fn removing_a_dragged_resolved_column_clears_its_selection(cx: &mut gpui_kit::TestAppContext) {
+    use gpui_kit::component::table::{TableDelegate as _, TableSelection, TableState};
+    use gpui_kit::{AppContext as _, Empty};
+    use gpui_table::runtime::set_table_resolved_columns;
+
+    cx.update(gpui_kit::init);
+    let window = cx.add_window(|_, _| Empty);
+    let table = window
+        .update(cx, |_, window, cx| {
+            let mut delegate = RecordTableDelegate::new(records());
+            delegate
+                .set_resolved_sort_columns(resolved_columns(2))
+                .unwrap();
+            delegate
+                .set_resolved_table_columns(vec![presentation("resolved_score")])
+                .unwrap();
+            let table = cx.new(|cx| TableState::new(delegate, window, cx));
+            table.update(cx, |table, cx| {
+                table.set_selected_col(4, cx);
+                table.delegate_mut().move_column(4, 0, window, cx);
+            });
+            table
+        })
+        .unwrap();
+    cx.run_until_parked();
+    table.update(cx, |table, cx| {
+        let moved = table.selection();
+        set_table_resolved_columns(table, Vec::new(), cx).unwrap();
+        assert_eq!(table.selection(), TableSelection::None);
+        assert_eq!(moved, TableSelection::Column(0));
     });
 }
 
@@ -1264,10 +1303,17 @@ fn delegate_selection_handles_native_modifiers_keys_and_reordering(
         assert!(selection::selected_rows(table.read(cx)).is_empty());
         window.press("secondary-a", cx);
         assert_eq!(selection::selected_rows(table.read(cx)), [0, 1, 2]);
-        window.press("escape", cx);
+        let revision = selection::selection_revision(table.read(cx));
         table.update(cx, |table, _| table.row_selectable = false);
+        window.press("escape", cx);
         window.press("secondary-a", cx);
         assert!(selection::selected_rows(table.read(cx)).is_empty());
+        table.update(cx, |table, cx| {
+            table.row_selectable = true;
+            table.set_selected_row(0, cx);
+        });
+        assert_eq!(selection::selected_rows(table.read(cx)), [0]);
+        assert_eq!(selection::selection_revision(table.read(cx)), revision + 1);
     });
 }
 
