@@ -3,7 +3,7 @@ use crate::gpui_table::meta::FilterFieldMeta;
 
 use darling::util::Override;
 use heck::{ToPascalCase as _, ToTitleCase as _};
-use quote::{ToTokens, quote};
+use quote::{ToTokens, format_ident, quote};
 use syn::Ident;
 
 /// Generate the FilterEntities struct that holds all filter Entity<T> fields
@@ -47,7 +47,6 @@ pub(super) fn generate_filter_entities(
         .map(|f| generate_filter_builder_tokens(f, fluent_config, struct_name))
         .collect();
 
-    // Field names for struct construction
     let field_names: Vec<&Ident> = filter_fields.iter().map(|f| &f.field_ident).collect();
 
     // Generate clone implementations for each entity
@@ -127,7 +126,7 @@ pub(super) fn generate_filter_entities(
         .iter()
         .map(|f| {
             let field_ident = &f.field_ident;
-            let getter_name = Ident::new(&format!("{}_value", field_ident), field_ident.span());
+            let getter_name = format_ident!("{field_ident}_value");
             let getter_doc = format!(
                 "Get the current raw value of the `{}` {} filter. Use `read_values()` when you need the generated wrapper type for matching or query serialization.",
                 field_ident,
@@ -196,7 +195,7 @@ pub(super) fn generate_filter_entities(
         .iter()
         .map(|f| {
             let field_ident = &f.field_ident;
-            let getter_name = Ident::new(&format!("{}_value", field_ident), field_ident.span());
+            let getter_name = format_ident!("{field_ident}_value");
             let raw_value_expr = quote! { self.#getter_name(cx) };
             let wrapped_value_expr = f.filter_config.wrap_raw_value_expr(raw_value_expr);
             quote! {
@@ -301,10 +300,8 @@ pub(super) fn generate_filter_entities(
                 >,
                 cx: &mut ::gpui_kit::App,
             ) -> Self {
-                #(#filter_builders)*
-
                 Self {
-                    #(#field_names,)*
+                    #(#filter_builders,)*
                     __on_filter_change: on_filter_change,
                 }
             }
@@ -584,10 +581,10 @@ fn generate_filter_builder_tokens(
         filter_constructor_tokens(shape, constructor, quote! { |cx| #title_expr });
 
     quote! {
-        let #field_ident = {
+        #field_ident: {
             let on_filter_change = on_filter_change.clone();
             #constructor_tokens
-        };
+        }
     }
 }
 

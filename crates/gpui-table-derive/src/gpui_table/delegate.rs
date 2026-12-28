@@ -114,7 +114,6 @@ pub(super) fn generate_delegate(
         }
     };
 
-    let columns_init_expr = quote! { <#struct_name as gpui_table::TableRowMeta>::table_columns() };
     let precompute_rows_len = quote! { let rows_len = rows.len(); };
     let filter_delegate_fields = if has_filters {
         quote! {
@@ -276,7 +275,8 @@ pub(super) fn generate_delegate(
         pub struct #delegate_name {
             row_selection: gpui_table::runtime::selection::RowSelectionState,
             pub rows: Vec<#struct_name>,
-            columns: Vec<gpui_kit::component::table::Column>,
+            // Display positions map to native declaration indices followed by resolved indices.
+            column_order: Vec<usize>,
             pub visible_rows: std::ops::Range<usize>,
             pub visible_cols: std::ops::Range<usize>,
             pub eof: bool,
@@ -297,7 +297,7 @@ pub(super) fn generate_delegate(
                 Self {
                     row_selection: Default::default(),
                     rows,
-                    columns: #columns_init_expr,
+                    column_order: (0..#column_enum_name::ALL.len()).collect(),
                     visible_rows: Default::default(),
                     visible_cols: Default::default(),
                     eof: false,
@@ -386,18 +386,22 @@ pub(super) fn generate_delegate(
             /// Current executable source-owned additions to native row keys.
             pub fn resolved_sort_columns(&self) -> &gpui_table::sort::ResolvedSortColumns<#struct_name> { &self.resolved_sort_columns }
 
-            /// Append presentation only for executable resolved keys, without shadowing native columns.
+            /// Replace the presentation columns for executable resolved keys.
+            /// Native columns keep their display order. The new columns follow them in input order.
             pub fn set_resolved_table_columns(&mut self, columns: Vec<gpui_table::runtime::ResolvedTableColumn<#struct_name>>) -> Result<(), gpui_table::sort::SortError> {
                 let mut keys = std::collections::BTreeSet::new();
                 for column in &columns {
                     let key = column.column().key.as_ref();
-                    if self.columns.iter().any(|native| native.key.as_ref() == key) || !keys.insert(key.to_owned()) {
+                    if #column_enum_name::ALL.iter().any(|native| native.key() == key) || !keys.insert(key.to_owned()) {
                         return Err(gpui_table::sort::SortError::DuplicateColumn(key.to_owned()));
                     }
                     if !self.resolved_sort_columns.keys().any(|resolved| resolved == key) {
                         return Err(gpui_table::sort::SortError::UnsupportedColumn(key.to_owned()));
                     }
                 }
+                let native_count = #column_enum_name::ALL.len();
+                self.column_order.retain(|&ix| ix < native_count);
+                self.column_order.extend(native_count..native_count + columns.len());
                 self.resolved_table_columns = columns;
                 Ok(())
             }
@@ -423,23 +427,25 @@ pub(super) fn generate_delegate(
 
         impl gpui_kit::component::table::TableDelegate for #delegate_name {
             fn columns_count(&self, _: &gpui_kit::App) -> usize {
-                self.columns.len() + self.resolved_table_columns.len()
+                self.column_order.len()
             }
 
             #rows_count_impl
 
+            fn move_column(
+                &mut self, from: usize, to: usize, _: &mut gpui_kit::Window,
+                _: &mut gpui_kit::Context<gpui_kit::component::table::TableState<Self>>,
+            ) {
+                let column = self.column_order.remove(from);
+                self.column_order.insert(to, column);
+            }
+
             fn column(&self, col_ix: usize, _: &gpui_kit::App) -> gpui_kit::component::table::Column {
-                let mut column = self.columns
-                    .get(col_ix)
-                    .cloned()
-                    .or_else(|| self.resolved_table_columns.get(col_ix.saturating_sub(self.columns.len())).map(|column| column.column().clone()))
-                    .expect("Invalid column index");
-                if let Some(fresh_column) = <#struct_name as gpui_table::TableRowMeta>::table_columns()
-                    .into_iter()
-                    .find(|fresh_column| fresh_column.key == column.key)
-                {
-                    column.name = fresh_column.name;
-                }
+                let col_ix = self.column_order[col_ix];
+                let mut column = match #column_enum_name::ALL.get(col_ix) {
+                    Some(native) => native.to_column(),
+                    None => self.resolved_table_columns[col_ix - #column_enum_name::ALL.len()].column().clone(),
+                };
                 if !self.sort_column_allowed(column.key.as_ref()) {
                     column.sort = None;
                 }
@@ -476,10 +482,12 @@ pub(super) fn generate_delegate(
             ) -> impl gpui_kit::IntoElement {
                 use gpui_table::runtime::TableRowStyle;
                 #render_row_index_map
-                if let Some(column) = col_ix.checked_sub(self.columns.len()).and_then(|ix| self.resolved_table_columns.get(ix)) {
-                    return column.render(&self.rows[row_ix], window, cx);
+                let col_ix = self.column_order[col_ix];
+                let row = &self.rows[row_ix];
+                match #column_enum_name::ALL.get(col_ix) {
+                    Some(&native) => row.render_table_cell(native, window, cx),
+                    None => self.resolved_table_columns[col_ix - #column_enum_name::ALL.len()].render(row, window, cx),
                 }
-                self.rows[row_ix].render_table_cell(#column_enum_name::from(col_ix), window, cx)
             }
 
             fn context_menu(
@@ -524,7 +532,13 @@ pub(super) fn generate_delegate(
                 window: &mut gpui_kit::Window,
                 cx: &mut gpui_kit::Context<gpui_kit::component::table::TableState<Self>>,
             ) {
-                let column: Option<&str> = match col_ix { #(#sort_arms)* _ => col_ix.checked_sub(self.columns.len()).and_then(|ix| self.resolved_table_columns.get(ix)).map(|column| column.column().key.as_ref()) };
+                let Some(&col_ix) = self.column_order.get(col_ix) else { return; };
+                let column: Option<&str> = match col_ix {
+                    #(#sort_arms)*
+                    _ => col_ix.checked_sub(#column_enum_name::ALL.len())
+                        .and_then(|ix| self.resolved_table_columns.get(ix))
+                        .map(|column| column.column().key.as_ref()),
+                };
                 let Some(column) = column else { return; };
                 // A reset produces no clauses, so set_ordering cannot check its source key.
                 if !self.sort_column_allowed(column) {

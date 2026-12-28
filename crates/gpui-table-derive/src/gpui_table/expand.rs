@@ -191,7 +191,6 @@ pub(super) fn expand_gpui_table(
     let mut cell_value_match_arms = Vec::new();
     let mut sort_match_arms = Vec::new();
     let mut column_variants = Vec::new();
-    let mut from_usize_arms = Vec::new();
     let mut into_usize_arms = Vec::new();
     let mut style_match_arms = Vec::new();
     let mut filters_init = Vec::new();
@@ -414,7 +413,6 @@ pub(super) fn expand_gpui_table(
         column_variants.push(quote! { #variant_ident });
         column_key_arms.push(quote! { Self::#variant_ident => #key, });
 
-        from_usize_arms.push(quote! { #i => #column_enum_name::#variant_ident, });
         into_usize_arms.push(quote! { #column_enum_name::#variant_ident => #i, });
 
         if let Some(style) = style {
@@ -477,6 +475,12 @@ pub(super) fn expand_gpui_table(
         }
 
         impl #column_enum_name {
+            const ALL: &[Self] = &[#(Self::#column_variants),*];
+
+            fn to_column(self) -> ::gpui_kit::component::table::Column {
+                match self { #(Self::#column_variants => #columns_init),* }
+            }
+
             pub const fn key(self) -> &'static str {
                 match self { #(#column_key_arms)* }
             }
@@ -484,10 +488,7 @@ pub(super) fn expand_gpui_table(
 
         impl From<usize> for #column_enum_name {
             fn from(ix: usize) -> Self {
-                match ix {
-                    #(#from_usize_arms)*
-                    _ => panic!("Invalid column index: {}", ix),
-                }
+                *Self::ALL.get(ix).unwrap_or_else(|| panic!("Invalid column index: {}", ix))
             }
         }
 
@@ -677,9 +678,7 @@ pub(super) fn expand_gpui_table(
             #table_title_impl
 
             fn table_columns() -> Vec<::gpui_kit::component::table::Column> {
-                vec![
-                    #(#columns_init),*
-                ]
+                #column_enum_name::ALL.iter().map(|column| column.to_column()).collect()
             }
 
             fn cell_value(&self, col_ix: usize) -> Box<dyn gpui_table::runtime::TableCell + '_> {

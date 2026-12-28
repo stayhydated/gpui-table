@@ -710,10 +710,95 @@ fn runtime_resolved_context_changes_preserve_real_table_selection(
 fn presentation(key: &'static str) -> gpui_table::runtime::ResolvedTableColumn<Record> {
     use gpui_kit::{IntoElement as _, ParentElement as _};
     gpui_table::runtime::ResolvedTableColumn::new(
-        gpui_kit::component::table::Column::new(key, key).sortable(),
+        gpui_kit::component::table::Column::new(key, key)
+            .width(180.)
+            .sortable(),
         |row: &Record, _, _| gpui_kit::div().child(row.id.to_string()).into_any_element(),
     )
     .unwrap()
+}
+
+#[gpui_kit::test]
+fn dragged_columns_keep_their_renderers_and_sort_keys(cx: &mut gpui_kit::TestAppContext) {
+    use gpui_kit::component::table::{DataTable, TableDelegate as _, TableState};
+    use gpui_kit::test::TestWindowExt as _;
+    use gpui_kit::{
+        AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render, Styled as _,
+        Window, div, point, px,
+    };
+    use gpui_table::runtime::set_table_resolved_columns;
+
+    struct Preview(Entity<TableState<RecordTableDelegate>>);
+    impl Render for Preview {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div().size_full().child(DataTable::new(&self.0))
+        }
+    }
+
+    cx.update(gpui_kit::init);
+    let (view, cx) = cx.add_window_view(|window, cx| {
+        let mut delegate = RecordTableDelegate::new(records());
+        delegate
+            .set_resolved_sort_columns(resolved_columns(2))
+            .unwrap();
+        delegate
+            .set_resolved_table_columns(vec![presentation("resolved_score")])
+            .unwrap();
+        Preview(cx.new(|cx| TableState::new(delegate, window, cx)))
+    });
+    let table = view.read_with(cx, |view, _| view.0.clone());
+    cx.update(|window, cx| {
+        window.render_frame(cx);
+        // Move Category past Score. The calculated cells must move with their header.
+        let from = window.find(("col-header", 0_usize)).bounds().center();
+        let to = window.find(("col-header", 1_usize)).bounds().center();
+        window.drag(from, to + point(px(15.), px(0.)), cx);
+        window.render_frame(cx);
+        let delegate = table.read(cx).delegate();
+        assert_eq!(delegate.column(0, cx).key.as_ref(), "score");
+        assert_eq!(delegate.column(1, cx).key.as_ref(), "category_key");
+        let cell = window.find("calculated-score-3").bounds().center();
+        assert!(cell.x < window.find(("col-header", 0_usize)).bounds().right());
+        window.click(("icon-sort", 0_usize), cx);
+    });
+    cx.run_until_parked();
+    cx.update(|window, cx| {
+        let delegate = table.read(cx).delegate();
+        assert_eq!(delegate.ordering().clauses()[0].column(), "score");
+        assert_eq!(visible_ids(delegate), [2, 1, 3]);
+
+        // Moving an application-provided column into the native set must also work.
+        window.render_frame(cx);
+        let from = window.find(("col-header", 4_usize)).bounds().center();
+        let to = window.find(("col-header", 0_usize)).bounds().center();
+        window.drag(from, to - point(px(15.), px(0.)), cx);
+        window.render_frame(cx);
+        assert_eq!(
+            table.read(cx).delegate().column(0, cx).key.as_ref(),
+            "resolved_score"
+        );
+        window.click(("icon-sort", 0_usize), cx);
+    });
+    cx.run_until_parked();
+    table.update(cx, |table, cx| {
+        assert_eq!(
+            table.delegate().ordering().clauses()[0].column(),
+            "resolved_score"
+        );
+        table.set_selected_cell(0, 1, cx);
+        assert!(set_table_resolved_columns(table, vec![presentation("score")], cx).is_err());
+        assert_eq!(
+            table.delegate().column(0, cx).key.as_ref(),
+            "resolved_score"
+        );
+        assert_eq!(table.selected_cell(), Some((0, 1)));
+        set_table_resolved_columns(table, Vec::new(), cx).unwrap();
+        assert_eq!(
+            table.headers(cx),
+            ["Score", "Category", "Optional", "Label"]
+        );
+        assert_eq!(table.selected_cell(), Some((0, 0)));
+    });
 }
 
 #[gpui_kit::test]
@@ -1175,7 +1260,15 @@ fn delegate_selection_handles_native_modifiers_keys_and_reordering(
         });
     });
     visual.simulate_keystrokes("escape");
-    visual.update(|_, cx| assert!(selection::selected_rows(table.read(cx)).is_empty()));
+    visual.update(|window, cx| {
+        assert!(selection::selected_rows(table.read(cx)).is_empty());
+        window.press("secondary-a", cx);
+        assert_eq!(selection::selected_rows(table.read(cx)), [0, 1, 2]);
+        window.press("escape", cx);
+        table.update(cx, |table, _| table.row_selectable = false);
+        window.press("secondary-a", cx);
+        assert!(selection::selected_rows(table.read(cx)).is_empty());
+    });
 }
 
 #[gpui_kit::test]

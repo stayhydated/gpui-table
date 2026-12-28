@@ -310,7 +310,8 @@ fn handle_navigation<D: OrderedTableDelegate>(
     window: &mut Window,
     cx: &mut Context<TableState<D>>,
 ) -> bool {
-    if !table.focus_handle(cx).is_focused(window)
+    if !table.row_selectable
+        || !table.focus_handle(cx).is_focused(window)
         || !table
             .delegate()
             .row_selection()

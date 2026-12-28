@@ -23,6 +23,41 @@ fn rows() -> Vec<Record> {
     ]
 }
 
+#[derive(gpui_table::GpuiTable)]
+#[gpui_table(filters)]
+struct Event {
+    #[gpui_table(filter(gpui_table_component::TextFilter))]
+    cx: String,
+    #[gpui_table(filter(gpui_table_component::TextFilter))]
+    on_filter_change: String,
+    #[gpui_table(filter(gpui_table_component::TextFilter))]
+    r#type: String,
+}
+
+#[gpui_kit::test]
+fn filter_fields_can_use_builder_parameter_names_and_raw_identifiers(cx: &mut TestAppContext) {
+    cx.update(gpui_kit::init);
+    cx.update(|cx| gpui_table_component::i18n::init(cx).unwrap());
+    let window = cx.add_window(|_, _| Empty);
+    window
+        .update(cx, |_, window, cx| {
+            let filters = EventFilterEntities::build(None, cx);
+            filters.apply_values(
+                EventFilterValues {
+                    cx: "context".into(),
+                    on_filter_change: "event".into(),
+                    r#type: "kind".into(),
+                },
+                window,
+                cx,
+            );
+            assert_eq!(filters.cx_value(cx), "context");
+            assert_eq!(filters.on_filter_change_value(cx), "event");
+            assert_eq!(filters.type_value(cx), "kind");
+        })
+        .unwrap();
+}
+
 #[gpui_kit::test]
 fn attaching_client_filters_keeps_the_selected_record(cx: &mut TestAppContext) {
     use gpui_kit::Modifiers;
