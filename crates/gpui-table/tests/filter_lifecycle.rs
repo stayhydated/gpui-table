@@ -23,6 +23,92 @@ fn rows() -> Vec<Record> {
     ]
 }
 
+#[derive(gpui_table::GpuiTable)]
+#[gpui_table(filters)]
+struct Event {
+    #[gpui_table(filter(gpui_table_component::TextFilter))]
+    cx: String,
+    #[gpui_table(filter(gpui_table_component::TextFilter))]
+    on_filter_change: String,
+    #[gpui_table(filter(gpui_table_component::TextFilter))]
+    r#type: String,
+}
+
+#[gpui_kit::test]
+fn filter_fields_can_use_builder_parameter_names_and_raw_identifiers(cx: &mut TestAppContext) {
+    cx.update(gpui_kit::init);
+    cx.update(|cx| gpui_table_component::i18n::init(cx).unwrap());
+    let window = cx.add_window(|_, _| Empty);
+    window
+        .update(cx, |_, window, cx| {
+            let filters = EventFilterEntities::build(None, cx);
+            filters.apply_values(
+                EventFilterValues {
+                    cx: "context".into(),
+                    on_filter_change: "event".into(),
+                    r#type: "kind".into(),
+                },
+                window,
+                cx,
+            );
+            assert_eq!(filters.cx_value(cx), "context");
+            assert_eq!(filters.on_filter_change_value(cx), "event");
+            assert_eq!(filters.type_value(cx), "kind");
+            assert_eq!(EventTableColumn::RType.key(), "r#type");
+            let columns = <Event as gpui_table::TableRowMeta>::table_columns();
+            assert_eq!(columns[2].name.as_ref(), "Type");
+            let sidebar = filters.filter_sidebar_data(cx);
+            assert_eq!(sidebar.groups()[0].items()[2].label().as_ref(), "Type");
+        })
+        .unwrap();
+}
+
+#[derive(gpui_table::GpuiTable)]
+#[gpui_table(filters)]
+struct Message {
+    #[gpui_table(filter(gpui_table_component::TextFilter))]
+    r#type: String,
+    #[gpui_table(filter(gpui_table_component::TextFilter))]
+    r_type: String,
+    #[gpui_table(filter(gpui_table_component::TextFilter))]
+    __on_filter_change: String,
+}
+
+#[gpui_kit::test]
+fn raw_and_private_filter_names_remain_independent(cx: &mut TestAppContext) {
+    use std::{cell::Cell, rc::Rc};
+
+    assert_eq!(MessageTableColumn::Type.key(), "r#type");
+    assert_eq!(MessageTableColumn::RType.key(), "r_type");
+    cx.update(gpui_kit::init);
+    cx.update(|cx| gpui_table_component::i18n::init(cx).unwrap());
+    let changes = Rc::new(Cell::new(0));
+    let window = cx.add_window(|_, _| Empty);
+    window
+        .update(cx, |_, window, cx| {
+            let changes = changes.clone();
+            let filters = MessageFilterEntities::build(
+                Some(Rc::new(move |_, _| changes.set(changes.get() + 1))),
+                cx,
+            );
+            filters.apply_values(
+                MessageFilterValues {
+                    r#type: "first".into(),
+                    r_type: "second".into(),
+                    __on_filter_change: "third".into(),
+                },
+                window,
+                cx,
+            );
+            assert_eq!(filters.type_value(cx), "first");
+            assert_eq!(filters.r_type_value(cx), "second");
+            assert_eq!(filters.__on_filter_change_value(cx), "third");
+        })
+        .unwrap();
+    cx.run_until_parked();
+    assert_eq!(changes.get(), 1);
+}
+
 #[gpui_kit::test]
 fn attaching_client_filters_keeps_the_selected_record(cx: &mut TestAppContext) {
     use gpui_kit::Modifiers;

@@ -322,10 +322,16 @@ fn handle_navigation<D: OrderedTableDelegate>(
     {
         return false;
     }
-    let count = table.delegate().rows_count(cx);
     if key == "escape" {
         clear_selection(table, cx);
-    } else if key == "a" && modifiers.secondary(cx) {
+        cx.stop_propagation();
+        return true;
+    }
+    if !table.row_selectable {
+        return false;
+    }
+    let count = table.delegate().rows_count(cx);
+    if key == "a" && modifiers.secondary(cx) {
         if let Some(state) = table.delegate_mut().row_selection_mut() {
             state.revision = state.revision.wrapping_add(1);
             state.preserve_unavailable = false;

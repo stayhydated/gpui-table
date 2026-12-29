@@ -13,6 +13,7 @@ use heck::{ToPascalCase as _, ToSnakeCase as _, ToTitleCase as _};
 #[cfg(feature = "inventory")]
 use quote::ToTokens as _;
 use quote::quote;
+use syn::ext::IdentExt as _;
 use syn::{DeriveInput, Ident};
 
 pub(super) fn expand_gpui_table(
@@ -191,7 +192,6 @@ pub(super) fn expand_gpui_table(
     let mut cell_value_match_arms = Vec::new();
     let mut sort_match_arms = Vec::new();
     let mut column_variants = Vec::new();
-    let mut from_usize_arms = Vec::new();
     let mut into_usize_arms = Vec::new();
     let mut style_match_arms = Vec::new();
     let mut filters_init = Vec::new();
@@ -231,6 +231,11 @@ pub(super) fn expand_gpui_table(
     let mut compare_arms = Vec::new();
     let mut column_key_arms = Vec::new();
     let active_fields: Vec<_> = fields.into_iter().filter(|f| !f.skip).enumerate().collect();
+    let mut variant_counts = std::collections::BTreeMap::new();
+    for (_, field) in &active_fields {
+        let name = field.ident.as_ref().unwrap().to_string().to_pascal_case();
+        *variant_counts.entry(name).or_insert(0) += 1;
+    }
 
     for (i, field) in active_fields {
         let ident = field.ident.as_ref().unwrap();
@@ -408,13 +413,16 @@ pub(super) fn expand_gpui_table(
             sort_match_arms.push(quote! { #i => Some(#key), });
         }
 
-        let variant_name = ident.to_string().to_pascal_case();
+        // Preserve existing public variants unless a raw name like r#type collides with r_type.
+        let mut variant_name = ident.to_string().to_pascal_case();
+        if variant_counts[&variant_name] > 1 {
+            variant_name = ident.unraw().to_string().to_pascal_case();
+        }
         let variant_ident = Ident::new(&variant_name, ident.span());
 
         column_variants.push(quote! { #variant_ident });
         column_key_arms.push(quote! { Self::#variant_ident => #key, });
 
-        from_usize_arms.push(quote! { #i => #column_enum_name::#variant_ident, });
         into_usize_arms.push(quote! { #column_enum_name::#variant_ident => #i, });
 
         if let Some(style) = style {
@@ -433,7 +441,7 @@ pub(super) fn expand_gpui_table(
             let title_str = field
                 .title
                 .clone()
-                .unwrap_or_else(|| ident.to_string().to_title_case());
+                .unwrap_or_else(|| ident.unraw().to_string().to_title_case());
             let fixed_variant = match field.fixed.as_deref() {
                 Some("left") => quote! { gpui_table::schema::registry::ColumnFixed::Left },
                 Some("right") => quote! { gpui_table::schema::registry::ColumnFixed::Right },
@@ -477,6 +485,12 @@ pub(super) fn expand_gpui_table(
         }
 
         impl #column_enum_name {
+            const ALL: &[Self] = &[#(Self::#column_variants),*];
+
+            fn to_column(self) -> ::gpui_kit::component::table::Column {
+                match self { #(Self::#column_variants => #columns_init),* }
+            }
+
             pub const fn key(self) -> &'static str {
                 match self { #(#column_key_arms)* }
             }
@@ -484,10 +498,7 @@ pub(super) fn expand_gpui_table(
 
         impl From<usize> for #column_enum_name {
             fn from(ix: usize) -> Self {
-                match ix {
-                    #(#from_usize_arms)*
-                    _ => panic!("Invalid column index: {}", ix),
-                }
+                *Self::ALL.get(ix).unwrap_or_else(|| panic!("Invalid column index: {}", ix))
             }
         }
 
@@ -677,9 +688,7 @@ pub(super) fn expand_gpui_table(
             #table_title_impl
 
             fn table_columns() -> Vec<::gpui_kit::component::table::Column> {
-                vec![
-                    #(#columns_init),*
-                ]
+                #column_enum_name::ALL.iter().map(|column| column.to_column()).collect()
             }
 
             fn cell_value(&self, col_ix: usize) -> Box<dyn gpui_table::runtime::TableCell + '_> {
@@ -731,7 +740,7 @@ fn determine_title_expr(
             },
         };
 
-        let field_name = ident.to_string().to_pascal_case();
+        let field_name = ident.unraw().to_string().to_pascal_case();
         let fluent_variant_ident = Ident::new(&field_name, ident.span());
 
         quote! {
@@ -740,7 +749,7 @@ fn determine_title_expr(
             )
         }
     } else {
-        let raw_title = ident.to_string().to_title_case();
+        let raw_title = ident.unraw().to_string().to_title_case();
         quote! { #raw_title }
     }
 }
