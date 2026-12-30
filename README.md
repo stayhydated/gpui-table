@@ -19,7 +19,7 @@ uses `gpui-kit` directly, so applications must expose it as a direct dependency.
 Start with [`gpui-table`][gpui-table-readme] for derives and table contracts. Add
 [`gpui-table-component`][gpui-table-component-readme] for built-in filter widgets.
 
-Use gpui-table 0.13 with GPUI Kit 1.0 and Storybook 0.12 when your
+Use gpui-table 0.14 with GPUI Kit 1.0 and Storybook 0.13 when your
 application includes stories.
 
 ## Crates

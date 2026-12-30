@@ -3,7 +3,7 @@
 This path produces a `DataTable` backed by typed application rows and generated
 filter controls.
 
-Use GPUI Kit 1.0 with gpui-table 0.13 and Storybook 0.12 when your
+Use GPUI Kit 1.0 with gpui-table 0.14 and Storybook 0.13 when your
 application includes stories.
 
 ## Prerequisites
@@ -13,8 +13,8 @@ Use Rust 1.101 or newer with these dependencies.
 ```toml
 [dependencies]
 gpui-kit = "=1.0.0"
-gpui-table = "0.13"
-gpui-table-component = "0.13"
+gpui-table = "0.14"
+gpui-table-component = "0.14"
 ```
 
 Generated table code refers to `gpui_kit` directly, so keep it as a direct
